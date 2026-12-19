@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<!--
+  Copyright 2026 Google LLC
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OKF Bundle Viewer</title>
+<script src="https://cdn.jsdelivr.net/npm/cytoscape@3.28.1/dist/cytoscape.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.0/marked.min.js"></script>
+<style>
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  color: #0f172a;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: #fff;
+  border-bottom: 1px solid #e2e8f0;
+  flex-shrink: 0;
+}
+.title strong { font-size: 16px; margin-right: 8px; }
+.muted { color: #64748b; font-size: 12px; }
+.controls { display: flex; gap: 8px; }
+.controls input, .controls select, .controls button {
+  font-size: 13px;
+  padding: 5px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background: #fff;
+}
+.controls input { width: 220px; }
+.controls button { cursor: pointer; background: #f1f5f9; }
+.controls button:hover { background: #e2e8f0; }
+
+main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+#graph {
+  flex: 1 1 60%;
+  background: #fff;
+  border-right: 1px solid #e2e8f0;
+  min-width: 0;
+  position: relative;
+}
+#detail {
+  flex: 0 0 40%;
+  overflow-y: auto;
+  padding: 18px 22px;
+  background: #fff;
+}
+#detail-empty {
+  text-align: center;
+  margin-top: 40px;
+}
+
+.detail-header { margin-bottom: 12px; }
+.detail-header h1 {
+  font-size: 18px;
+  margin: 4px 0 2px;
+  font-weight: 600;
+}
+.type-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  background: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+dl.frontmatter {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  row-gap: 4px;
+  column-gap: 12px;
+  margin: 8px 0 12px;
+  font-size: 13px;
+}
+dl.frontmatter dt {
+  color: #64748b;
+  font-weight: 500;
+}
+dl.frontmatter dd { margin: 0; }
+dl.frontmatter a { color: #2563eb; word-break: break-all; }
+
+.tag {
+  display: inline-block;
+  padding: 1px 6px;
+  margin: 0 4px 2px 0;
+  border-radius: 4px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11px;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+.badge.status-stable { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.badge.status-draft { background: #fefce8; color: #a16207; border-color: #fde68a; }
+.badge.status-deprecated { background: #f1f5f9; color: #64748b; border-color: #cbd5e1; text-decoration: line-through; }
+.badge.trust-unverified { background: #f1f5f9; color: #64748b; border-color: #cbd5e1; }
+.badge.trust-machine-confirmed { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.badge.trust-human-reviewed { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
+.badge.stale { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.badge.fresh { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+
+.sources-list { padding-left: 18px; margin: 0; }
+.sources-list li { margin: 1px 0; }
+
+hr { border: none; border-top: 1px solid #e2e8f0; margin: 14px 0; }
+
+#detail-body { font-size: 13px; line-height: 1.55; }
+#detail-body h1 {
+  font-size: 16px; margin: 18px 0 6px;
+  padding-bottom: 4px; border-bottom: 1px solid #e2e8f0;
+}
+#detail-body h2 { font-size: 14px; margin: 14px 0 4px; }
+#detail-body h3 { font-size: 13px; margin: 12px 0 4px; }
+#detail-body p { margin: 6px 0; }
+#detail-body code {
+  background: #f1f5f9;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 12px;
+  font-family: ui-monospace, "SF Mono", Consolas, monospace;
+}
+#detail-body pre {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  overflow-x: auto;
+  font-size: 12px;
+}
+#detail-body pre code { background: transparent; color: inherit; padding: 0; }
+#detail-body ul, #detail-body ol { padding-left: 22px; margin: 6px 0; }
+#detail-body li { margin: 2px 0; }
+#detail-body table { border-collapse: collapse; margin: 8px 0; }
+#detail-body th, #detail-body td {
+  border: 1px solid #e2e8f0; padding: 4px 8px; font-size: 12px;
+}
+#detail-body a.internal { color: #2563eb; cursor: pointer; }
+#detail-body a.external { color: #2563eb; }
+
+#detail-backlinks { margin-top: 18px; }
+#detail-backlinks h2 { font-size: 13px; color: #64748b; margin-bottom: 6px; }
+#detail-backlinks ul { padding-left: 18px; }
+#detail-backlinks a { color: #2563eb; cursor: pointer; }
+
+</style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <strong id="bundle-name"></strong>
+    <span class="muted">OKF bundle</span>
+  </div>
+  <div class="controls">
+    <input id="search" type="search" placeholder="Search title / id / tag">
+    <select id="filter-type">
+      <option value="">All types</option>
+    </select>
+    <select id="layout">
+      <option value="cose">cose (force)</option>
+      <option value="concentric">concentric</option>
+      <option value="breadthfirst">breadth-first</option>
+      <option value="circle">circle</option>
+      <option value="grid">grid</option>
+    </select>
+    <button id="reset">Reset view</button>
+  </div>
+</header>
+
+<main>
+  <section id="graph"></section>
+  <section id="detail">
+    <div id="detail-empty" class="muted">Click a node to see its details.</div>
+    <article id="detail-content" hidden>
+      <header class="detail-header">
+        <span class="type-chip" id="detail-type"></span>
+        <h1 id="detail-title"></h1>
+        <div class="muted" id="detail-id"></div>
+      </header>
+      <div class="badges" id="detail-badges"></div>
+      <dl class="frontmatter">
+        <dt>Description</dt><dd id="detail-description"></dd>
+        <dt>Resource</dt><dd id="detail-resource"></dd>
+        <dt>Tags</dt><dd id="detail-tags"></dd>
+        <dt>Generated</dt><dd id="detail-generated"></dd>
+        <dt>Verified</dt><dd id="detail-verified"></dd>
+        <dt>Sources</dt><dd id="detail-sources"></dd>
+      </dl>
+      <hr>
+      <div id="detail-body"></div>
+      <section id="detail-backlinks" hidden>
+        <h2>Cited by</h2>
+        <ul id="backlinks-list"></ul>
+      </section>
+    </article>
+  </section>
+</main>
+
+<script>
+window.BUNDLE_NAME = "\u4f4f\u5b85\u6d74\u5ba4\u5730\u576a\u6ce5\u4f5c\u73fe\u5834\u6c7a\u7b56\u8207 BIM \u627f\u8f09 (OKF v0.3)";
+window.BUNDLE = {"nodes": [{"data": {"id": "bim/floor-slope-parameters", "label": "BIM \u5730\u576a\u5761\u5ea6\u8207\u964d\u677f\u6df1\u5ea6\u53c3\u6578\u5b9a\u7fa9", "type": "BIM Parameter", "description": "\u6574\u7406\u4f4f\u5b85\u6d74\u5ba4\u5730\u576a\u6ce5\u4f5c\u4e2d\u6700\u5177\u300c\u9ad8\u627f\u8f09\u53ef\u884c\u6027\u300d\u7684\u5e7e\u4f55\u8207\u6578\u503c\u53c3\u6578\uff0c\u53ef\u76f4\u63a5\u5efa\u7f6e\u65bc Revit Floor / IFC Pset \u5c6c\u6027\u8868\u4e2d\u4f9b\u81ea\u52d5\u6aa2\u6838\u3002", "resource": "", "tags": ["BIM\u627f\u8f09", "\u53c3\u6578\u5316", "\u5730\u576a\u9ad8\u7a0b", "IFC", "\u78a9\u58eb\u8ad6\u6587"], "status": "stable", "generated": {"by": "assistant/antigravity", "at": "2026-12-19T06:10:00Z"}, "verified": [{"by": "human:jason-huang", "at": "2026-12-19T06:22:00Z"}], "stale_after": "2027-06-30T00:00:00Z", "sources": [{"id": "thesis-bim-schema", "resource": "\u78a9\u58eb\u8ad6\u6587 BIM \u627f\u8f09\u53c3\u6578\u5206\u985e\u8349\u6848\uff08\u9ec3\u5efa\u5347\u6574\u7406\uff09", "title": "\u6d74\u5ba4\u5730\u576a\u6ce5\u4f5c BIM \u53c3\u6578\u6620\u5c04\u8868", "author": "human:jason-huang", "last_modified": "2026-12-19T00:00:00Z"}], "trust_tier": "human-reviewed", "stale": false, "color": "#059669", "size": 35}}, {"data": {"id": "bim/tacit-knowledge-boundary", "label": "\u3010\u8349\u7a3f\u3011\u96b1\u6027\u73fe\u5834\u6c7a\u7b56\u77e5\u8b58\u8207 BIM \u627f\u8f09\u908a\u754c\u5206\u6790", "type": "BIM Feasibility", "description": "\u6574\u7406\u4f4f\u5b85\u6d74\u5ba4\u5730\u576a\u6ce5\u4f5c\u73fe\u5834\u6c7a\u7b56\u77e5\u8b58\u4e2d\u300cBIM \u53ef\u76f4\u63a5\u627f\u8f09\u300d\u3001\u300cBIM \u50c5\u80fd\u90e8\u5206\u5c6c\u6027\u5316\u300d\u8207\u300c\u61c9\u7531 OKF \u77e5\u8b58\u5305\u4e92\u88dc\u627f\u8f09\u300d\u4e4b\u4e09\u5c64\u5206\u985e\u6a21\u578b\uff08\u5f85\u88dc\u5be6\u5730\u8a2a\u8ac7\u9a57\u8b49\uff09\u3002", "resource": "", "tags": ["BIM\u53ef\u884c\u6027", "\u96b1\u6027\u77e5\u8b58", "OKF\u4e92\u88dc", "\u78a9\u58eb\u8ad6\u6587", "\u8349\u7a3f"], "status": "draft", "generated": {"by": "assistant/antigravity", "at": "2026-12-19T06:12:00Z"}, "verified": [], "stale_after": "", "sources": [], "trust_tier": "unverified", "stale": false, "color": "#7c3aed", "size": 34}}, {"data": {"id": "bim/waterproof-layer-encoding", "label": "\u9632\u6c34\u5c64\u8207\u9a57\u6536\u5c6c\u6027\u4e4b BIM \u627f\u8f09\u908a\u754c", "type": "BIM Parameter", "description": "\u8a55\u4f30\u6d74\u5ba4\u9632\u6c34\u5857\u5237\u9ad8\u5ea6\u3001\u4e0d\u7e54\u5e03\u88dc\u5f37\u3001\u6b62\u6c34\u58a9\u5de5\u5e8f\u5148\u5f8c\u8207 48 \u5c0f\u6642\u8a66\u6c34\u9a57\u6536\u7d00\u9304\u5728 BIM \u6a21\u578b\u4e2d\u7684\u8868\u9054\u65b9\u5f0f\u8207\u5be6\u52d9\u9650\u5236\u3002", "resource": "", "tags": ["BIM\u627f\u8f09", "\u9632\u6c34\u5c6c\u6027", "\u65bd\u5de5\u5de5\u5e8f", "\u9a57\u6536\u7d00\u9304", "\u78a9\u58eb\u8ad6\u6587"], "status": "stable", "generated": {"by": "assistant/antigravity", "at": "2026-12-19T06:10:00Z"}, "verified": [{"by": "human:jason-huang", "at": "2026-12-19T06:22:00Z"}], "stale_after": "2027-06-30T00:00:00Z", "sources": [{"id": "thesis-bim-schema", "resource": "\u78a9\u58eb\u8ad6\u6587 BIM \u627f\u8f09\u53c3\u6578\u5206\u985e\u8349\u6848\uff08\u9ec3\u5efa\u5347\u6574\u7406\uff09", "title": "\u6d74\u5ba4\u5730\u576a\u6ce5\u4f5c BIM \u53c3\u6578\u6620\u5c04\u8868", "author": "human:jason-huang", "last_modified": "2026-12-19T00:00:00Z"}], "trust_tier": "human-reviewed", "stale": false, "color": "#059669", "size": 33}}, {"data": {"id": "computations/drainage-height-drop", "label": "\u6d74\u5ba4\u6d29\u6c34\u9ad8\u5dee\u8207\u964d\u677f\u9918\u88d5\u9a57\u7b97", "type": "Attested Computation", "description": "\u6839\u64da\u5be6\u6e2c\u6700\u9060\u6392\u6c34\u8ddd\u96e2\u3001\u6d29\u6c34\u5761\u5ea6\u6bd4\u4f8b\u8207\u6700\u4f4e\u6253\u5e95\u8cbc\u78da\u539a\u5ea6\uff0c\u8a08\u7b97\u6240\u9700\u5782\u76f4\u7e3d\u539a\u5ea6\u4e26\u6aa2\u6838\u65e2\u6709\u7d50\u69cb\u964d\u677f\u6df1\u5ea6\u662f\u5426\u8db3\u5920\u3002", "resource": "", "tags": ["\u53ef\u9a57\u8b49\u8a08\u7b97", "\u6d29\u6c34\u5761\u5ea6", "\u964d\u677f\u6aa2\u6838", "\u6d74\u5ba4\u6ce5\u4f5c"], "status": "stable", "generated": {"by": "assistant/antigravity", "at": "2026-12-19T06:12:00Z"}, "verified": [{"by": "human:jason-huang", "at": "2026-12-19T06:25:00Z"}], "stale_after": "2027-12-31T00:00:00Z", "sources": [{"id": "slope-std", "resource": "/standards/slope-gradient.md", "title": "\u6d74\u5ba4\u5730\u576a\u6d29\u6c34\u5761\u5ea6\u57fa\u6e96", "author": "human:jason-huang", "last_modified": "2026-12-19T00:00:00Z"}, {"id": "bim-params", "resource": "/bim/floor-slope-parameters.md", "title": "BIM \u5730\u576a\u5761\u5ea6\u8207\u964d\u677f\u6df1\u5ea6\u53c3\u6578\u5b9a\u7fa9", "author": "human:jason-huang", "last_modified": "2026-12-19T00:00:00Z"}], "trust_tier": "human-reviewed", "stale": false, "color": "#dc2626", "size": 37}}, {"data": {"id": "decisions/drain-pipe-offset-conflict", "label": "\u6392\u6c34\u843d\u6c34\u982d\u4f4d\u7f6e\u8207\u7d50\u69cb\u7a7f\u5b54\u504f\u79fb\u885d\u7a81\u6c7a\u7b56", "type": "Decision Event", "description": "\u62c6\u9664\u5f8c\u767c\u73fe\u539f\u59cb\u6392\u6c34\u7ba1\u4f4d\u8207\u8a2d\u8a08\u843d\u6c34\u9ede\u504f\u79fb\uff0c\u6c7a\u5b9a\u63a1\u5730\u576a\u588a\u9ad8\u659c\u63a5\u3001\u6d17\u6d1e\u6539\u7ba1\uff08\u9808\u7d93\u7ba1\u59d4\u6703\u8207\u6a13\u4e0b\u540c\u610f\uff09\u6216\u6539\u7528\u7dda\u6027\u9577\u689d\u6392\u6c34\u69fd\u8986\u84cb\u4e4b\u6c7a\u7b56\u908f\u8f2f\u3002", "resource": "", "tags": ["\u73fe\u5834\u6c7a\u7b56", "\u6392\u6c34\u7ba1\u4f4d", "\u843d\u6c34\u982d", "\u7ba1\u7dda\u885d\u7a81", "\u6d74\u5ba4\u6ce5\u4f5c"], "status": "stable", "generated": {"by": "assistant/antigravity", "at": "2026-12-19T06:05:00Z"}, "verified": [{"by": "human:jason-huang", "at": "2026-12-19T06:20:00Z"}], "stale_after": "2027-06-30T00:00:00Z", "sources": [{"id": "thesis-case-field", "resource": "\u78a9\u58eb\u8ad6\u6587\u73fe\u5834\u6c7a\u7b56\u4e8b\u4ef6\u5206\u985e\u8349\u6848\uff08\u9ec3\u5efa\u5347\u6574\u7406\uff09", "title": "\u4f4f\u5b85\u6d74\u5ba4\u5730\u576a\u6ce5\u4f5c\u73fe\u5834\u6c7a\u7b56\u8a18\u9304", "author": "human:jason-huang", "last_modified": "2026-12-19T00:00:00Z"}], "trust_tier": "human-reviewed", "stale": false, "color": "#d97706", "size": 33}}, {"data": {"id": "decisions/insufficient-slab-drop", "label": "\u7d50\u69cb\u964d\u677f\u6df1\u5ea6\u4e0d\u8db3\u4e4b\u6253\u5e95\u8207\u9ad8\u5dee\u6c7a\u7b56", "type": "Decision Event", "description": "\u8001\u5c4b\u62c6\u9664\u898b\u5e95\u5f8c\u767c\u73fe\u7d50\u69cb\u6a13\u677f\u964d\u677f\u4e0d\u8db3\uff08\u6216\u672a\u964d\u677f\uff09\u6642\uff0c\u6c7a\u5b9a\u6253\u5e95\u6700\u5c0f\u539a\u5ea6\u3001\u6d29\u6c34\u5761\u5ea6\u8abf\u6574\u8207\u9580\u6abb\u9ad8\u5dee\u88dc\u511f\u4e4b\u73fe\u5834\u6c7a\u7b56\u898f\u5247\u3002", "resource": "", "tags": ["\u73fe\u5834\u6c7a\u7b56", "\u964d\u677f\u4e0d\u8db3", "\u5730\u576a\u9ad8\u5dee", "\u8001\u5c4b\u7ffb\u4fee", "\u6d74\u5ba4\u6ce5\u4f5c"], "status": "stable", "generated": {"by": "assistant/antigravity", "at": "2026-12-19T06:05:00Z"}, "verified": [{"by": "human:jason-huang", "at": "2026-12-19T06:20:00Z"}], "stale_after": "2027-06-30T00:00:00Z", "sources": [{"id": "thesis-case-field", "resource": "\u78a9\u58eb\u8ad6\u6587\u73fe\u5834\u6c7a\u7b56\u4e8b\u4ef6\u5206\u985e\u8349\u6848\uff08\u9ec3\u5efa\u5347\u6574\u7406\uff09", "title": "\u4f4f\u5b85\u6d74\u5ba4\u5730\u576a\u6ce5\u4f5c\u73fe\u5834\u6c7a\u7b56\u8a18\u9304", "author": "human:jason-huang", "last_modified": "2026-12-19T00:00:00Z"}], "trust_tier": "human-reviewed", "stale": false, "color": "#d97706", "size": 34}}, {"data": {"id": "decisions/large-format-tile-slope", "label": "\u5927\u5c3a\u5bf8\u5730\u78da\u8207\u6d29\u6c34\u5761\u5ea6\u5207\u5272\u6c7a\u7b56", "type": "Decision Event", "description": "\u696d\u4e3b\u9078\u7528 60\u00d760 cm \u6216\u66f4\u5927\u5c3a\u5bf8\u77f3\u82f1\u78da\u6642\uff0c\u5728\u65b9\u5f62\u9ede\u72c0\u843d\u6c34\u982d\u7522\u751f\u5c0d\u89d2\u7dda\u5207\u5272\uff08\u4fe1\u5c01\u5f0f\u5012\u89d2\uff09\u6216\u6539\u63a1\u55ae\u5411\u6d29\u6c34\uff0b\u7dda\u6027\u6392\u6c34\u6e9d\u4e4b\u73fe\u5834\u6c7a\u7b56\u3002", "resource": "", "tags": ["\u73fe\u5834\u6c7a\u7b56", "\u5927\u5c3a\u5bf8\u78c1\u78da", "\u6d29\u6c34\u5207\u5272", "\u7dda\u6027\u6392\u6c34", "\u6d74\u5ba4\u6ce5\u4f5c"], "status": "stable", "generated": {"by": "assistant/antigravity", "at": "2026-12-19T06:05:00Z"}, "verified": [{"by": "human:jason-huang", "at": "2026-12-19T06:20:00Z"}], "stale_after": "2027-06-30T00:00:00Z", "sources": [{"id": "thesis-case-field", "resource": "\u78a9\u58eb\u8ad6\u6587\u73fe\u5834\u6c7a\u7b56\u4e8b\u4ef6\u5206\u985e\u8349\u6848\uff08\u9ec3\u5efa\u5347\u6574\u7406\uff09", "title": "\u4f4f\u5b85\u6d74\u5ba4\u5730\u576a\u6ce5\u4f5c\u73fe\u5834\u6c7a\u7b56\u8a18\u9304", "author": "human:jason-huang", "last_modified": "2026-12-19T00:00:00Z"}], "trust_tier": "human-reviewed", "stale": false, "color": "#d97706", "size": 34}}, {"data": {"id": "decisions/wet-dry-curb-vs-barrier-free", "label": "\u7121\u969c\u7919\u5e73\u63a5 vs \u6b62\u6c34\u6a94\u6c34\u6b0a\u8861\u6c7a\u7b56", "type": "Decision Event", "description": "\u9762\u5c0d\u9ad8\u9f61\u53cb\u5584\u6216\u8f2a\u6905\u9032\u51fa\u4e4b\u7121\u9580\u6abb\u5e73\u63a5\u9700\u6c42\uff0c\u8a55\u4f30\u63a1\u964d\u968e\u5fae\u659c\u5761\u3001\u5165\u53e3\u622a\u6c34\u6e9d\u6216\u52a0\u9ad8\u5916\u5074\u64cb\u6c34\u4e4b\u73fe\u5834\u6ce5\u4f5c\u6b0a\u8861\u6c7a\u7b56\u3002", "resource": "", "tags": ["\u73fe\u5834\u6c7a\u7b56", "\u7121\u969c\u7919\u8a2d\u8a08", "\u6b62\u6c34", "\u4e7e\u6fd5\u5206\u96e2", "\u6d74\u5ba4\u6ce5\u4f5c"], "status": "stable", "generated": {"by": "assistant/antigravity", "at": "2026-12-19T06:05:00Z"}, "verified": [{"by": "human:jason-huang", "at": "2026-12-19T06:20:00Z"}], "stale_after": "2027-06-30T00:00:00Z", "sources": [{"id": "thesis-case-field", "resource": "\u78a9\u58eb\u8ad6\u6587\u73fe\u5834\u6c7a\u7b56\u4e8b\u4ef6\u5206\u985e\u8349\u6848\uff08\u9ec3\u5efa\u5347\u6574\u7406\uff09", "title": "\u4f4f\u5b85\u6d74\u5ba4\u5730\u576a\u6ce5\u4f5c\u73fe\u5834\u6c7a\u7b56\u8a18\u9304", "author": "human:jason-huang", "last_modified": "2026-12-19T00:00:00Z"}], "trust_tier": "human-reviewed", "stale": false, "color": "#d97706", "size": 33}}, {"data": {"id": "references/run-slope-check", "label": "\u57f7\u884c\u6d74\u5ba4\u6d29\u6c34\u9ad8\u5dee\u6aa2\u6838\u6280\u80fd", "type": "Skill", "description": "\u6307\u5c0e\u5de5\u52d9\u4eba\u54e1\u6216 AI \u52a9\u7406\u5982\u4f55\u4ee3\u5165\u5be6\u6e2c\u53c3\u6578\u57f7\u884c\u6d74\u5ba4\u6d29\u6c34\u9ad8\u5dee\u9a57\u7b97\uff0c\u4e26\u4ee5\u78ba\u5b9a\u6027\u7a0b\u5f0f\u6838\u5c0d\u8a08\u7b97\u7d50\u679c\u3002", "resource": "", "tags": ["\u6280\u80fd", "\u6d29\u6c34\u9a57\u7b97", "\u6aa2\u6838\u6d41\u7a0b"], "status": "stable", "generated": {"by": "assistant/antigravity", "at": "2026-12-19T06:12:00Z"}, "verified": [{"by": "human:jason-huang", "at": "2026-12-19T06:25:00Z"}], "stale_after": "", "sources": [], "trust_tier": "human-reviewed", "stale": false, "color": "#0891b2", "size": 33}}, {"data": {"id": "standards/legacy-single-layer-cement", "label": "\u3010\u5df2\u6dd8\u6c70\u3011\u50b3\u7d71\u55ae\u5c64\u6c34\u6ce5\u7802\u6f3f\u517c\u4f5c\u9632\u6c34\u5c64", "type": "Standard", "description": "\u65e9\u671f\u4f4f\u5b85\u50c5\u4ee5 1:3 \u6c34\u6ce5\u7802\u6f3f\u62cc\u5408\u9632\u6c34\u7c89\u65bd\u4f5c\u5730\u576a\u6253\u5e95\u800c\u4e0d\u53e6\u5857\u8986\u5f48\u6027\u9632\u6c34\u819c\u4e4b\u820a\u5de5\u6cd5\uff0c\u56e0\u6297\u9707\u6297\u88c2\u6027\u4e0d\u8db3\u5df2\u6dd8\u6c70\u3002", "resource": "", "tags": ["\u6d74\u5ba4\u6ce5\u4f5c", "\u820a\u5de5\u6cd5", "\u5df2\u6dd8\u6c70"], "status": "deprecated", "generated": {"by": "human:jason-huang", "at": "2026-12-19T06:00:00Z"}, "verified": [{"by": "human:jason-huang", "at": "2026-12-19T06:15:00Z"}], "stale_after": "", "sources": [], "trust_tier": "human-reviewed", "stale": false, "color": "#2563eb", "size": 31}}, {"data": {"id": "standards/slope-gradient", "label": "\u6d74\u5ba4\u5730\u576a\u6d29\u6c34\u5761\u5ea6\u57fa\u6e96", "type": "Standard", "description": "\u898f\u7bc4\u4f4f\u5b85\u6d74\u5ba4\u6dcb\u6d74\u6fd5\u5340\uff081/50\uff5e1/60\uff09\u8207\u4e7e\u5340\uff081/100\uff09\u4e4b\u5730\u576a\u6d29\u6c34\u5761\u5ea6\u3001\u843d\u6c34\u982d\u6700\u4f4e\u9ede\u5b9a\u4f4d\u8207\u6ce5\u4f5c\u6253\u5e95\u539a\u5ea6\u57fa\u6e96\u3002", "resource": "", "tags": ["\u6d74\u5ba4\u6ce5\u4f5c", "\u6d29\u6c34\u5761\u5ea6", "\u5730\u576a\u9ad8\u7a0b", "\u65bd\u5de5\u57fa\u6e96"], "status": "stable", "generated": {"by": "assistant/antigravity", "at": "2026-12-19T06:00:00Z"}, "verified": [{"by": "human:jason-huang", "at": "2026-12-19T06:15:00Z"}], "stale_after": "2027-12-31T00:00:00Z", "sources": [{"id": "qiyun-field-sop", "resource": "\u6c23\u97fb\u5c45\u6240\u4f4f\u5b85\u5ba4\u5167\u88dd\u4fee\u5de5\u52d9\u5de1\u6aa2\u5be6\u52d9\u7d93\u9a57\uff08\u9ec3\u5efa\u5347\u8a2d\u8a08\u5e2b\u6574\u7406\uff09", "title": "\u6c23\u97fb\u5c45\u6240\u5de5\u52d9\u6a19\u6e96\u4f5c\u696d\u539f\u5247", "author": "human:jason-huang", "last_modified": "2026-12-19T00:00:00Z"}], "trust_tier": "human-reviewed", "stale": false, "color": "#2563eb", "size": 34}}, {"data": {"id": "standards/threshold-waterstop", "label": "\u9580\u6abb\u6b62\u6c34\u58a9\u8207\u4e7e\u6fd5\u5340\u65b7\u6c34\u57fa\u6e96", "type": "Standard", "description": "\u898f\u7bc4\u6d74\u5ba4\u5165\u53e3\u9580\u6abb\u8207\u6dcb\u6d74\u5340\u9580\u6abb\u4e0b\u65b9\u6b62\u6c34\u58a9\u4e4b\u5148\u671f\u57cb\u8a2d\u3001\u9632\u6c34\u5305\u8986\u8207\u9632\u6bdb\u7d30\u8679\u5438\u6ef2\u6c34\u65bd\u4f5c\u9806\u5e8f\u3002", "resource": "", "tags": ["\u6d74\u5ba4\u6ce5\u4f5c", "\u6b62\u6c34\u58a9", "\u65b7\u6c34", "\u9632\u8679\u5438"], "status": "stable", "generated": {"by": "assistant/antigravity", "at": "2026-12-19T06:00:00Z"}, "verified": [{"by": "human:jason-huang", "at": "2026-12-19T06:15:00Z"}], "stale_after": "2027-12-31T00:00:00Z", "sources": [{"id": "qiyun-field-sop", "resource": "\u6c23\u97fb\u5c45\u6240\u4f4f\u5b85\u5ba4\u5167\u88dd\u4fee\u5de5\u52d9\u5de1\u6aa2\u5be6\u52d9\u7d93\u9a57\uff08\u9ec3\u5efa\u5347\u8a2d\u8a08\u5e2b\u6574\u7406\uff09", "title": "\u6c23\u97fb\u5c45\u6240\u5de5\u52d9\u6a19\u6e96\u4f5c\u696d\u539f\u5247", "author": "human:jason-huang", "last_modified": "2026-12-19T00:00:00Z"}], "trust_tier": "human-reviewed", "stale": false, "color": "#2563eb", "size": 33}}, {"data": {"id": "standards/waterproofing-height", "label": "\u6d74\u5ba4\u9632\u6c34\u5c64\u5857\u5237\u9ad8\u5ea6\u8207\u8a66\u6c34\u9a57\u6536\u57fa\u6e96", "type": "Standard", "description": "\u5b9a\u7fa9\u4f4f\u5b85\u6d74\u5ba4\u4e7e\u6fd5\u5340\u9632\u6c34\u5c64\u5857\u5237\u9ad8\u5ea6\uff08\u6fd5\u5340\u81f3\u5c11 180cm\u3001\u4e7e\u5340\u81f3\u5c11 120cm\uff09\u3001\u9670\u967d\u89d2\u4e0d\u7e54\u5e03\u88dc\u5f37\u53ca 48 \u5c0f\u6642\u6eff\u6c34\u8a66\u9a57\u9a57\u6536\u6a19\u6e96\u3002", "resource": "", "tags": ["\u6d74\u5ba4\u6ce5\u4f5c", "\u9632\u6c34\u5de5\u7a0b", "\u8a66\u6c34\u9a57\u6536", "\u65bd\u5de5\u57fa\u6e96"], "status": "stable", "generated": {"by": "assistant/antigravity", "at": "2026-12-19T06:00:00Z"}, "verified": [{"by": "human:jason-huang", "at": "2026-12-19T06:15:00Z"}], "stale_after": "2027-12-31T00:00:00Z", "sources": [{"id": "qiyun-field-sop", "resource": "\u6c23\u97fb\u5c45\u6240\u4f4f\u5b85\u5ba4\u5167\u88dd\u4fee\u5de5\u52d9\u5de1\u6aa2\u5be6\u52d9\u7d93\u9a57\uff08\u9ec3\u5efa\u5347\u8a2d\u8a08\u5e2b\u6574\u7406\uff09", "title": "\u6c23\u97fb\u5c45\u6240\u5de5\u52d9\u6a19\u6e96\u4f5c\u696d\u539f\u5247", "author": "human:jason-huang", "last_modified": "2026-12-19T00:00:00Z"}, {"id": "building-waterproof-guide", "resource": "\u53f0\u7063\u4f4f\u5b85\u5ba4\u5167\u88dd\u4fee\u6ce5\u4f5c\u9632\u6c34\u5e38\u898b\u65bd\u5de5\u898f\u7bc4\u5f59\u7de8\uff08\u8ad6\u6587\u6587\u737b\u5f85\u88dc\u6b63\u5f0f\u51fa\u8655\uff09", "title": "\u4f4f\u5b85\u6fd5\u5340\u9632\u6c34\u65bd\u5de5\u6307\u5f15", "author": "team:interior-construction-practice", "last_modified": "2026-01-01T00:00:00Z"}], "trust_tier": "human-reviewed", "stale": false, "color": "#2563eb", "size": 34}}], "edges": [{"data": {"id": "bim/floor-slope-parameters__standards/slope-gradient", "source": "bim/floor-slope-parameters", "target": "standards/slope-gradient"}}, {"data": {"id": "bim/floor-slope-parameters__computations/drainage-height-drop", "source": "bim/floor-slope-parameters", "target": "computations/drainage-height-drop"}}, {"data": {"id": "bim/floor-slope-parameters__decisions/insufficient-slab-drop", "source": "bim/floor-slope-parameters", "target": "decisions/insufficient-slab-drop"}}, {"data": {"id": "bim/floor-slope-parameters__decisions/drain-pipe-offset-conflict", "source": "bim/floor-slope-parameters", "target": "decisions/drain-pipe-offset-conflict"}}, {"data": {"id": "bim/floor-slope-parameters__bim/tacit-knowledge-boundary", "source": "bim/floor-slope-parameters", "target": "bim/tacit-knowledge-boundary"}}, {"data": {"id": "bim/tacit-knowledge-boundary__bim/floor-slope-parameters", "source": "bim/tacit-knowledge-boundary", "target": "bim/floor-slope-parameters"}}, {"data": {"id": "bim/tacit-knowledge-boundary__computations/drainage-height-drop", "source": "bim/tacit-knowledge-boundary", "target": "computations/drainage-height-drop"}}, {"data": {"id": "bim/tacit-knowledge-boundary__bim/waterproof-layer-encoding", "source": "bim/tacit-knowledge-boundary", "target": "bim/waterproof-layer-encoding"}}, {"data": {"id": "bim/tacit-knowledge-boundary__decisions/insufficient-slab-drop", "source": "bim/tacit-knowledge-boundary", "target": "decisions/insufficient-slab-drop"}}, {"data": {"id": "bim/tacit-knowledge-boundary__decisions/large-format-tile-slope", "source": "bim/tacit-knowledge-boundary", "target": "decisions/large-format-tile-slope"}}, {"data": {"id": "bim/tacit-knowledge-boundary__decisions/wet-dry-curb-vs-barrier-free", "source": "bim/tacit-knowledge-boundary", "target": "decisions/wet-dry-curb-vs-barrier-free"}}, {"data": {"id": "bim/waterproof-layer-encoding__standards/waterproofing-height", "source": "bim/waterproof-layer-encoding", "target": "standards/waterproofing-height"}}, {"data": {"id": "bim/waterproof-layer-encoding__standards/threshold-waterstop", "source": "bim/waterproof-layer-encoding", "target": "standards/threshold-waterstop"}}, {"data": {"id": "bim/waterproof-layer-encoding__bim/tacit-knowledge-boundary", "source": "bim/waterproof-layer-encoding", "target": "bim/tacit-knowledge-boundary"}}, {"data": {"id": "computations/drainage-height-drop__bim/floor-slope-parameters", "source": "computations/drainage-height-drop", "target": "bim/floor-slope-parameters"}}, {"data": {"id": "computations/drainage-height-drop__standards/slope-gradient", "source": "computations/drainage-height-drop", "target": "standards/slope-gradient"}}, {"data": {"id": "computations/drainage-height-drop__decisions/insufficient-slab-drop", "source": "computations/drainage-height-drop", "target": "decisions/insufficient-slab-drop"}}, {"data": {"id": "computations/drainage-height-drop__decisions/wet-dry-curb-vs-barrier-free", "source": "computations/drainage-height-drop", "target": "decisions/wet-dry-curb-vs-barrier-free"}}, {"data": {"id": "decisions/drain-pipe-offset-conflict__decisions/insufficient-slab-drop", "source": "decisions/drain-pipe-offset-conflict", "target": "decisions/insufficient-slab-drop"}}, {"data": {"id": "decisions/drain-pipe-offset-conflict__standards/waterproofing-height", "source": "decisions/drain-pipe-offset-conflict", "target": "standards/waterproofing-height"}}, {"data": {"id": "decisions/drain-pipe-offset-conflict__standards/slope-gradient", "source": "decisions/drain-pipe-offset-conflict", "target": "standards/slope-gradient"}}, {"data": {"id": "decisions/drain-pipe-offset-conflict__bim/floor-slope-parameters", "source": "decisions/drain-pipe-offset-conflict", "target": "bim/floor-slope-parameters"}}, {"data": {"id": "decisions/insufficient-slab-drop__standards/slope-gradient", "source": "decisions/insufficient-slab-drop", "target": "standards/slope-gradient"}}, {"data": {"id": "decisions/insufficient-slab-drop__computations/drainage-height-drop", "source": "decisions/insufficient-slab-drop", "target": "computations/drainage-height-drop"}}, {"data": {"id": "decisions/insufficient-slab-drop__standards/threshold-waterstop", "source": "decisions/insufficient-slab-drop", "target": "standards/threshold-waterstop"}}, {"data": {"id": "decisions/insufficient-slab-drop__bim/floor-slope-parameters", "source": "decisions/insufficient-slab-drop", "target": "bim/floor-slope-parameters"}}, {"data": {"id": "decisions/insufficient-slab-drop__bim/tacit-knowledge-boundary", "source": "decisions/insufficient-slab-drop", "target": "bim/tacit-knowledge-boundary"}}, {"data": {"id": "decisions/large-format-tile-slope__standards/slope-gradient", "source": "decisions/large-format-tile-slope", "target": "standards/slope-gradient"}}, {"data": {"id": "decisions/large-format-tile-slope__decisions/drain-pipe-offset-conflict", "source": "decisions/large-format-tile-slope", "target": "decisions/drain-pipe-offset-conflict"}}, {"data": {"id": "decisions/large-format-tile-slope__bim/floor-slope-parameters", "source": "decisions/large-format-tile-slope", "target": "bim/floor-slope-parameters"}}, {"data": {"id": "decisions/large-format-tile-slope__bim/tacit-knowledge-boundary", "source": "decisions/large-format-tile-slope", "target": "bim/tacit-knowledge-boundary"}}, {"data": {"id": "decisions/wet-dry-curb-vs-barrier-free__standards/threshold-waterstop", "source": "decisions/wet-dry-curb-vs-barrier-free", "target": "standards/threshold-waterstop"}}, {"data": {"id": "decisions/wet-dry-curb-vs-barrier-free__computations/drainage-height-drop", "source": "decisions/wet-dry-curb-vs-barrier-free", "target": "computations/drainage-height-drop"}}, {"data": {"id": "decisions/wet-dry-curb-vs-barrier-free__decisions/insufficient-slab-drop", "source": "decisions/wet-dry-curb-vs-barrier-free", "target": "decisions/insufficient-slab-drop"}}, {"data": {"id": "decisions/wet-dry-curb-vs-barrier-free__bim/tacit-knowledge-boundary", "source": "decisions/wet-dry-curb-vs-barrier-free", "target": "bim/tacit-knowledge-boundary"}}, {"data": {"id": "references/run-slope-check__standards/slope-gradient", "source": "references/run-slope-check", "target": "standards/slope-gradient"}}, {"data": {"id": "references/run-slope-check__computations/drainage-height-drop", "source": "references/run-slope-check", "target": "computations/drainage-height-drop"}}, {"data": {"id": "references/run-slope-check__decisions/insufficient-slab-drop", "source": "references/run-slope-check", "target": "decisions/insufficient-slab-drop"}}, {"data": {"id": "standards/legacy-single-layer-cement__standards/waterproofing-height", "source": "standards/legacy-single-layer-cement", "target": "standards/waterproofing-height"}}, {"data": {"id": "standards/slope-gradient__standards/threshold-waterstop", "source": "standards/slope-gradient", "target": "standards/threshold-waterstop"}}, {"data": {"id": "standards/slope-gradient__computations/drainage-height-drop", "source": "standards/slope-gradient", "target": "computations/drainage-height-drop"}}, {"data": {"id": "standards/slope-gradient__decisions/insufficient-slab-drop", "source": "standards/slope-gradient", "target": "decisions/insufficient-slab-drop"}}, {"data": {"id": "standards/slope-gradient__decisions/large-format-tile-slope", "source": "standards/slope-gradient", "target": "decisions/large-format-tile-slope"}}, {"data": {"id": "standards/slope-gradient__bim/floor-slope-parameters", "source": "standards/slope-gradient", "target": "bim/floor-slope-parameters"}}, {"data": {"id": "standards/threshold-waterstop__standards/waterproofing-height", "source": "standards/threshold-waterstop", "target": "standards/waterproofing-height"}}, {"data": {"id": "standards/threshold-waterstop__decisions/wet-dry-curb-vs-barrier-free", "source": "standards/threshold-waterstop", "target": "decisions/wet-dry-curb-vs-barrier-free"}}, {"data": {"id": "standards/threshold-waterstop__decisions/insufficient-slab-drop", "source": "standards/threshold-waterstop", "target": "decisions/insufficient-slab-drop"}}, {"data": {"id": "standards/threshold-waterstop__bim/waterproof-layer-encoding", "source": "standards/threshold-waterstop", "target": "bim/waterproof-layer-encoding"}}, {"data": {"id": "standards/waterproofing-height__standards/legacy-single-layer-cement", "source": "standards/waterproofing-height", "target": "standards/legacy-single-layer-cement"}}, {"data": {"id": "standards/waterproofing-height__standards/threshold-waterstop", "source": "standards/waterproofing-height", "target": "standards/threshold-waterstop"}}, {"data": {"id": "standards/waterproofing-height__bim/waterproof-layer-encoding", "source": "standards/waterproofing-height", "target": "bim/waterproof-layer-encoding"}}, {"data": {"id": "standards/waterproofing-height__standards/slope-gradient", "source": "standards/waterproofing-height", "target": "standards/slope-gradient"}}], "bodies": {"bim/floor-slope-parameters": "# Schema\uff1a\u5efa\u8b70 BIM \u5171\u7528\u53c3\u6578\uff08Shared Parameters / IFC Pset\uff09\n\n\u4e0b\u5217\u5e7e\u4f55\u8207\u6578\u91cf\u578b\u53c3\u6578\u5177\u5099\u9ad8\u5ea6\u7d50\u69cb\u5316\u7279\u6027\uff0c\u9069\u5408\u76f4\u63a5\u653e\u9032 BIM \u5730\u576a\u7269\u4ef6\uff08\u5982 Revit `Floor` \u6216 `IfcSlab` / `IfcCovering`\uff09\u627f\u8f09\uff1a[^thesis-bim-schema]\n\n| \u53c3\u6578\u4ee3\u78bc | \u578b\u5225 | \u55ae\u4f4d | \u5c0d\u61c9\u73fe\u5834\u610f\u7fa9 | \u627f\u8f09\u53ef\u884c\u6027 |\n| :--- | :--- | :--- | :--- | :--- |\n| `QYL_SlabDropDepth` | Length | cm | \u5ba4\u5916\u5b8c\u6210\u9762\u81f3\u6d74\u5ba4\u539f\u7d50\u69cb\u677f\u9762\u4e4b\u5be6\u6e2c\u964d\u677f\u6de8\u6df1 | \u9ad8 |\n| `QYL_WetZoneSlope` | Slope | \u6bd4\u4f8b (1/N) | \u6dcb\u6d74\u6fd5\u5340\u6d29\u6c34\u5761\u5ea6\uff08\u5c0d\u61c9 [\u6d29\u6c34\u5761\u5ea6\u57fa\u6e96](/standards/slope-gradient.md)\uff09 | \u9ad8 |\n| `QYL_DryZoneSlope` | Slope | \u6bd4\u4f8b (1/N) | \u4e7e\u5340\u6d29\u6c34\u5761\u5ea6\uff081/100\uff09 | \u9ad8 |\n| `QYL_MaxDrainPath` | Length | cm | \u6fd5\u5340\u6700\u9060\u89d2\u81f3\u843d\u6c34\u982d\uff0f\u6392\u6c34\u69fd\u4e4b\u6c34\u5e73\u8ddd\u96e2 | \u9ad8 |\n| `QYL_DrainType` | Text | \u2014 | \u843d\u6c34\u5f62\u5f0f\uff08`Point_Drain` / `Linear_Trench`\uff09 | \u9ad8 |\n| `QYL_DrainPointXY` | Coordinate | cm | \u73fe\u5834\u5be6\u6e2c\u6a13\u677f\u7a7f\u5b54\u6392\u6c34\u7ba1\u4e2d\u5fc3\u5ea7\u6a19 | \u9ad8 |\n| `QYL_ThresholdDrop` | Length | cm | \u5ba4\u5916\u8d70\u9053\u8207\u6d74\u5ba4\u5b8c\u6210\u9762\u9ad8\u5dee\uff080 \u8868\u793a\u7121\u969c\u7919\u5e73\u63a5\uff09 | \u9ad8 |\n\n# \u8207\u6c7a\u7b56\u4e8b\u4ef6\u53ca\u6aa2\u6838\u516c\u5f0f\u4e4b\u9023\u52d5\n\n- \u7576\u5de5\u5730\u5be6\u6e2c\u66f4\u65b0 `QYL_SlabDropDepth` \u8207 `QYL_MaxDrainPath` \u5f8c\uff0c\u61c9\u4ea4\u7531 [\u6d74\u5ba4\u6d29\u6c34\u9ad8\u5dee\u8207\u964d\u677f\u9918\u88d5\u9a57\u7b97](/computations/drainage-height-drop.md) \u5224\u65b7\u662f\u5426\u89f8\u767c [\u7d50\u69cb\u964d\u677f\u6df1\u5ea6\u4e0d\u8db3\u4e4b\u6253\u5e95\u8207\u9ad8\u5dee\u6c7a\u7b56](/decisions/insufficient-slab-drop.md)\u3002\n- \u7576\u73fe\u5834\u78ba\u8a8d\u6392\u6c34\u5b54\u4f4d\u7f6e\u504f\u79fb\u6642\uff0c\u61c9\u540c\u6b65\u66f4\u65b0 `QYL_DrainPointXY` \u8207 `QYL_DrainType`\uff0c\u8a73\u898b [\u6392\u6c34\u843d\u6c34\u982d\u4f4d\u7f6e\u8207\u7d50\u69cb\u7a7f\u5b54\u504f\u79fb\u885d\u7a81\u6c7a\u7b56](/decisions/drain-pipe-offset-conflict.md)\u3002\n- \u5c0d\u65bc\u7121\u6cd5\u55ae\u7d14\u4ee5\u6578\u503c\u6b04\u4f4d\u8868\u9054\u4e4b\u5e2b\u5085\u624b\u611f\u8207\u7f8e\u5b78\u6b0a\u8861\uff0c\u8a73\u898b [\u96b1\u6027\u73fe\u5834\u6c7a\u7b56\u77e5\u8b58\u8207 BIM \u627f\u8f09\u908a\u754c\u5206\u6790](/bim/tacit-knowledge-boundary.md)\u3002\n\n[^thesis-bim-schema]: \u6d74\u5ba4\u5730\u576a\u6ce5\u4f5c BIM \u53c3\u6578\u6620\u5c04\u8868\uff08\u8ad6\u6587\u67b6\u69cb\u793a\u7bc4\uff09", "bim/tacit-knowledge-boundary": "# \u6838\u5fc3\u7814\u7a76\u547d\u984c\uff1aBIM \u4e0d\u662f\u842c\u80fd\u5bb9\u5668\uff0cBIM \uff0b OKF \u624d\u662f\u5b8c\u6574\u89e3\n\n\u672c\u6587\u4ef6\u70ba\u78a9\u58eb\u8ad6\u6587\u3008\u4f4f\u5b85\u6d74\u5ba4\u5730\u576a\u6ce5\u4f5c\u4e4b\u73fe\u5834\u6c7a\u7b56\u77e5\u8b58\u8207 BIM \u627f\u8f09\u53ef\u884c\u6027\u3009\u4e4b\u6838\u5fc3\u5206\u6790\u8349\u7a3f\uff08\u76ee\u524d\u70ba `draft` / `unverified` \u72c0\u614b\uff0c\u5f85\u88dc\u9f4a\u73fe\u5834\u5de5\u73ed\u8207\u8a2d\u8a08\u5e2b\u8a2a\u8ac7\u5be6\u8b49\u5f8c\u518d\u884c\u7c3d\u6838\uff09\u3002\n\n## \u73fe\u5834\u6c7a\u7b56\u77e5\u8b58\u4e4b\u4e09\u5c64\u627f\u8f09\u53ef\u884c\u6027\u5206\u985e\n\n| \u77e5\u8b58\u5c64\u7d1a | \u5178\u578b\u6848\u4f8b | BIM \u627f\u8f09\u53ef\u884c\u6027 | \u6700\u4f73\u627f\u8f09\u5206\u5de5 |\n| :--- | :--- | :--- | :--- |\n| **\u7b2c\u4e00\u5c64\uff1a\u986f\u6027\u5e7e\u4f55\u8207\u6578\u503c\u898f\u5247** | \u964d\u677f\u6de8\u6df1\u3001\u6d29\u6c34\u5761\u5ea6\u6bd4\u4f8b\u3001\u843d\u6c34\u982d\u5ea7\u6a19 | **\u9ad8** | \u76f4\u63a5\u5beb\u5165 [BIM \u5730\u576a\u5761\u5ea6\u8207\u964d\u677f\u6df1\u5ea6\u53c3\u6578](/bim/floor-slope-parameters.md)\uff0c\u9023\u52d5 [\u6d29\u6c34\u9ad8\u5dee\u53ef\u9a57\u8b49\u8a08\u7b97](/computations/drainage-height-drop.md) |\n| **\u7b2c\u4e8c\u5c64\uff1a\u534a\u7d50\u69cb\u5316\u6aa2\u6838\u8207\u5de5\u5e8f\u689d\u4ef6** | \u9632\u6c34\u5857\u5237\u9ad8\u5ea6\u300148 \u5c0f\u6642\u8a66\u6c34\u7d00\u9304\u3001\u4fe1\u5c01\u5f0f\u78c1\u78da\u5206\u5272\u9078\u64c7 | **\u4e2d** | BIM \u5b58\u7d50\u679c\u5c6c\u6027\uff08\u898b [\u9632\u6c34\u5c64\u627f\u8f09\u908a\u754c](/bim/waterproof-layer-encoding.md)\uff09\uff0cOKF \u5b58\u5224\u65b7\u8108\u7d61\u8207\u5de5\u5e8f\u5148\u5f8c |\n| **\u7b2c\u4e09\u5c64\uff1a\u9ad8\u60c5\u5883\u96b1\u6027\u6c7a\u7b56\u8207\u6b0a\u8861** | [\u964d\u677f\u4e0d\u8db3\u6642\u8207\u696d\u4e3b\u7684\u9580\u6abb\u9ad8\u5dee\u59a5\u5354](/decisions/insufficient-slab-drop.md)\u3001[\u5927\u78da\u5207\u5272\u7f8e\u611f\u6e9d\u901a](/decisions/large-format-tile-slope.md)\u3001[\u7121\u969c\u7919\u5e73\u63a5 vs \u6ea2\u6c34\u98a8\u96aa\u6b0a\u8861](/decisions/wet-dry-curb-vs-barrier-free.md) | **\u4f4e** | **\u4e0d\u5f37\u884c\u585e\u9032 BIM**\uff0c\u6539\u4ee5 OKF \u77e5\u8b58\u5305\u8a18\u9304\u89f8\u767c\u60c5\u5883\u3001\u6b0a\u8861\u9078\u9805\u3001\u4f86\u6e90\u51fa\u8655\u8207\u4eba\u985e\u7c3d\u6838\u72c0\u614b\uff0c\u8b93\u5de5\u52d9 AI \u8207\u8a2d\u8a08\u5e2b\u96a8\u6642\u8abf\u95b1 |\n\n## \u4e0b\u4e00\u6b65\u8ad6\u6587\u5be6\u8b49\u5f85\u88dc\u9805\u76ee\n\n- [ ] \u88dc\u5165 3\uff5e5 \u4f4d\u8cc7\u6df1\u6ce5\u4f5c\u5e2b\u5085\u8207\u5ba4\u5167\u8a2d\u8a08\u5de5\u52d9\u4e4b\u534a\u7d50\u69cb\u8a2a\u8ac7\u6848\u4f8b\u7de8\u865f\uff08\u5beb\u5165 `sources` \u6b04\u4f4d\uff09\u3002\n- [ ] \u5b8c\u6210\u5c08\u5bb6\u6548\u5ea6\u78ba\u8a8d\u5f8c\uff0c\u7531 `human:jason-huang` \u52a0\u4e0a `verified` \u6642\u9593\u6233\u8a18\u4e26\u5c07 `status` \u6539\u70ba `stable`\u3002", "bim/waterproof-layer-encoding": "# \u70ba\u4ec0\u9ebc\u9632\u6c34\u5c64\u662f BIM \u627f\u8f09\u7684\u300c\u7070\u5340\u300d\uff1f\n\n\u6d74\u5ba4\u9632\u6c34\u5c64\u5be6\u969b\u539a\u5ea6\u50c5\u7d04 1\uff5e2 mm\uff0c\u82e5\u5728 BIM \u4e2d\u786c\u5efa\u5be6\u9ad4\u5e7e\u4f55\u8584\u819c\uff0c\u4e0d\u50c5\u5efa\u6a21\u8017\u6642\u4e14\u5c0d\u73fe\u5834\u5de5\u73ed\u7121\u52a9\u76ca\uff1b\u4f46\u82e5\u5b8c\u5168\u4e0d\u8a18\uff0c\u53c8\u6703\u6f0f\u6389 [\u6d74\u5ba4\u9632\u6c34\u5c64\u5857\u5237\u9ad8\u5ea6\u8207\u8a66\u6c34\u9a57\u6536\u57fa\u6e96](/standards/waterproofing-height.md) \u8207 [\u9580\u6abb\u6b62\u6c34\u58a9\u8207\u65b7\u6c34\u57fa\u6e96](/standards/threshold-waterstop.md) \u4e4b\u6838\u5fc3\u6aa2\u6838\u8cc7\u8a0a\u3002[^thesis-bim-schema]\n\n# \u5efa\u8b70\u627f\u8f09\u7b56\u7565\uff1a\u975e\u5e7e\u4f55\u5c6c\u6027\uff08Non-Geometric Properties\uff09\uff0b \u5916\u90e8 OKF \u9023\u7d50\n\n| \u8cc7\u8a0a\u9805\u76ee | \u9069\u5408\u9032 BIM \u55ce\uff1f | \u5efa\u8b70\u627f\u8f09\u65b9\u5f0f |\n| :--- | :--- | :--- |\n| \u6fd5\u5340\uff0f\u4e7e\u5340\u9632\u6c34\u5857\u5237\u76ee\u6a19\u9ad8\u5ea6\uff08180 / 120 cm\uff09 | **\u53ef\uff08\u5c6c\u6027\uff09** | \u5beb\u5165\u7246\u9762\uff0f\u7a7a\u9593\u7269\u4ef6\u5c6c\u6027 `QYL_WaterproofHeight_cm` |\n| 48 \u5c0f\u6642\u8a66\u6c34\u9a57\u6536\u72c0\u614b\u8207\u7167\u7247\u9023\u7d50 | **\u53ef\uff08\u5c6c\u6027\uff0bURL\uff09** | \u5beb\u5165 `QYL_FloodTestPassed`\uff08\u5e03\u6797\u503c\uff09\u8207\u9a57\u6536\u7167\u7247\u7d00\u9304\u9023\u7d50 |\n| \u300c\u5148\u7acb\u6b62\u6c34\u58a9\u3001\u518d\u5857\u9632\u6c34\u300d\u4e4b\u5de5\u5e8f\u5148\u5f8c\u908f\u8f2f | **\u4e0d\u9069\u5408\u55ae\u9760 BIM** | \u8f49\u7531 OKF \u898f\u7bc4\u6587\u4ef6\u63cf\u8ff0\u4e26\u7531\u5de5\u52d9 AI \u65bc\u5de1\u6aa2\u524d\u4e3b\u52d5\u63d0\u9192 |\n| \u7ba1\u908a\u5f48\u6027\u586b\u7e2b\u8207\u9670\u89d2\u4e0d\u7e54\u5e03\u624b\u611f\u54c1\u8cea | **\u4e0d\u9069\u5408\u9032 BIM** | \u5c6c\u73fe\u5834\u96b1\u6027\u54c1\u8cea\u63a7\u7ba1\uff0c\u8a73\u898b [\u96b1\u6027\u73fe\u5834\u6c7a\u7b56\u77e5\u8b58\u8207 BIM \u627f\u8f09\u908a\u754c\u5206\u6790](/bim/tacit-knowledge-boundary.md) |\n\n[^thesis-bim-schema]: \u6d74\u5ba4\u5730\u576a\u6ce5\u4f5c BIM \u53c3\u6578\u6620\u5c04\u8868\uff08\u8ad6\u6587\u67b6\u69cb\u793a\u7bc4\uff09", "computations/drainage-height-drop": "# \u9069\u7528\u8aaa\u660e\n\n\u672c\u8a08\u7b97\u7528\u65bc\u907f\u514d\u73fe\u5834\u4f30\u7b97\u964d\u677f\u7a7a\u9593\u6642\u6191\u611f\u89ba\u6f0f\u7b97\u9ad8\u5dee\u3002AI \u52a9\u7406\u50c5\u80fd\u586b\u5165\u56db\u500b\u5be6\u6e2c\u53c3\u6578\uff0c\u4e0d\u53ef\u81ea\u884c\u6539\u5beb\u4e0b\u65b9\u516c\u5f0f\uff1b\u57f7\u884c\u5f8c\u9808\u7531\u78ba\u5b9a\u6027\u9a57\u7b97\u5668 [`/references/slope-attester.py`](/references/slope-attester.py) \u8907\u6838\u3002[^slope-std]\n\n\u53c3\u6578\u5c0d\u61c9\u81f3 [BIM \u5730\u576a\u5761\u5ea6\u8207\u964d\u677f\u6df1\u5ea6\u53c3\u6578\u5b9a\u7fa9](/bim/floor-slope-parameters.md)\uff08`QYL_MaxDrainPath`\u3001`QYL_WetZoneSlope`\u3001`QYL_SlabDropDepth`\uff09\u3002[^bim-params]\n\n# Computation\n\n```python\ndef compute_bathroom_drainage_margin(\n    max_distance_cm: float,\n    slope_denominator: float,\n    min_base_and_tile_cm: float,\n    available_drop_cm: float,\n) -> dict:\n    \"\"\"\u6838\u51c6\u7248\u6d74\u5ba4\u5730\u576a\u6d29\u6c34\u9ad8\u5dee\u8207\u964d\u677f\u9918\u88d5\u8a08\u7b97\u516c\u5f0f\uff08OKF v0.3\uff09\u3002\"\"\"\n    if max_distance_cm <= 0 or slope_denominator <= 0:\n        raise ValueError(\"max_distance_cm \u8207 slope_denominator \u5fc5\u9808\u5927\u65bc 0\")\n    slope_drop_cm = round(max_distance_cm / slope_denominator, 2)\n    min_required_cm = round(min_base_and_tile_cm + slope_drop_cm, 2)\n    margin_cm = round(available_drop_cm - min_required_cm, 2)\n    verdict = \"PASS\" if margin_cm >= 0 else \"INSUFFICIENT_DROP\"\n    return {\n        \"slope_drop_cm\": slope_drop_cm,\n        \"min_required_cm\": min_required_cm,\n        \"margin_cm\": margin_cm,\n        \"verdict\": verdict,\n    }\n```\n\n# \u7d50\u679c\u5224\u8b80\n\n- **`PASS`\uff08`margin_cm >= 0`\uff09**\uff1a\u73fe\u5834\u964d\u677f\u6df1\u5ea6\u8db3\u5920\uff0c\u53ef\u4f9d [\u6d74\u5ba4\u5730\u576a\u6d29\u6c34\u5761\u5ea6\u57fa\u6e96](/standards/slope-gradient.md) \u6b63\u5e38\u653e\u6a23\u6253\u5e95\u3002\n- **`INSUFFICIENT_DROP`\uff08`margin_cm < 0`\uff09**\uff1a\u964d\u677f\u6df1\u5ea6\u4e0d\u8db3\uff0c\u5fc5\u9808\u7acb\u5373\u89f8\u767c [\u7d50\u69cb\u964d\u677f\u6df1\u5ea6\u4e0d\u8db3\u4e4b\u6253\u5e95\u8207\u9ad8\u5dee\u6c7a\u7b56](/decisions/insufficient-slab-drop.md) \u6216 [\u7121\u969c\u7919\u5e73\u63a5 vs \u6b62\u6c34\u6a94\u6c34\u6b0a\u8861\u6c7a\u7b56](/decisions/wet-dry-curb-vs-barrier-free.md)\u3002\n\n[^slope-std]: \u6d74\u5ba4\u5730\u576a\u6d29\u6c34\u5761\u5ea6\u57fa\u6e96\n[^bim-params]: BIM \u5730\u576a\u5761\u5ea6\u8207\u964d\u677f\u6df1\u5ea6\u53c3\u6578\u5b9a\u7fa9", "decisions/drain-pipe-offset-conflict": "# \u89f8\u767c\u60c5\u5883\n\n\u5be6\u52d9\u4e0a\u591a\u6578\u4f4f\u5b85\u6d74\u5ba4\u88dd\u4fee\u65bc\u62c6\u9664\u5f8c\u624d\u770b\u5f97\u5230\u539f\u6392\u6c34\u652f\u7ba1\u771f\u5be6\u4f4d\u7f6e\uff0c\u5e38\u767c\u751f\u8a2d\u8a08\u5716\u4e0a\u7684\u843d\u6c34\u982d\u4f4d\u7f6e\uff08\u4f8b\u5982\u6dcb\u6d74\u5340\u89d2\u843d\u6216\u6d17\u624b\u53f0\u6b63\u4e0b\u65b9\uff09\u8207\u539f\u6a13\u677f\u7a7f\u5b54\u4f4d\u7f6e\u504f\u79fb\uff0c\u5c0e\u81f4\u7121\u6cd5\u76f4\u843d\u6392\u6c34\u3002[^thesis-case-field]\n\n# \u6c7a\u7b56\u65b9\u6848\u77e9\u9663\n\n| \u65b9\u6848 | \u9069\u7528\u689d\u4ef6 | \u98a8\u96aa\u8207\u9650\u5236 |\n| :--- | :--- | :--- |\n| **A. \u6539\u7528\u9577\u689d\u5f62\u7dda\u6027\u6392\u6c34\u69fd\u8986\u84cb** | \u504f\u79fb\u8ddd\u96e2\u5728 15\uff5e40 cm \u5167\uff0c\u4e14\u843d\u6c34\u4f4d\u7f6e\u53ef\u7d0d\u65bc\u6392\u6c34\u69fd\u9577\u5ea6\u7bc4\u570d | \u55ae\u50f9\u7565\u9ad8\u3001\u9700\u78ba\u8a8d\u69fd\u9ad4\u6df1\u5ea6\u662f\u5426\u53d7\u9650\u65bc [\u964d\u677f\u6df1\u5ea6\u4e0d\u8db3\u6c7a\u7b56](/decisions/insufficient-slab-drop.md) |\n| **B. \u7d50\u69cb\u9762\u4e0a\u6a6b\u5411\u659c\u63a5\u6539\u7ba1\uff08\u588a\u9ad8\uff09** | \u5177\u8db3\u5920\u964d\u677f\u6df1\u5ea6\uff08\u901a\u5e38\u9700 \u2265 8\uff5e10 cm \u4ee5\u5bb9\u7d0d 2 \u540b\u7ba1\uff0b1/100 \u7ba1\u5761\uff0b\u4fdd\u8b77\u5c64\uff09 | \u82e5\u588a\u9ad8\u904e\u5ea6\u6703\u9020\u6210\u6d74\u5ba4\u9580\u6abb\u904e\u9ad8\uff1b\u7ba1\u5468\u52d9\u5fc5\u843d\u5be6 [\u9632\u6c34\u5c64\u88dc\u5f37\u57fa\u6e96](/standards/waterproofing-height.md) |\n| **C. \u91cd\u65b0\u6d17\u6d1e\u6539\u7ba1\uff08\u6a13\u4e0b\u540a\u7ba1\uff09** | \u53d6\u5f97\u6a13\u4e0b\u5c4b\u4e3b\u66f8\u9762\u540c\u610f\u3001\u78ba\u8a8d\u907f\u958b\u7d50\u69cb\u4e3b\u7b4b\u8207\u6a11\u4f4d | \u5354\u8abf\u6210\u672c\u9ad8\u3001\u6d89\u516c\u5171\u5b89\u5168\u8207\u7d50\u69cb\u98a8\u96aa\uff0c\u975e\u5fc5\u8981\u4e0d\u5217\u9996\u9078 |\n| **D. \u9806\u61c9\u539f\u7ba1\u4f4d\u5fae\u8abf\u8a2d\u8a08\u914d\u7f6e** | \u504f\u79fb\u5c0d\u4f7f\u7528\u52d5\u7dda\u5f71\u97ff\u5c0f | \u9700\u5373\u6642\u66f4\u65b0\u65bd\u5de5\u5716\u8207 [\u5730\u576a\u6d29\u6c34\u5761\u5ea6\u57fa\u6e96](/standards/slope-gradient.md) \u653e\u6a23\u9ede |\n\n# BIM \u627f\u8f09\u8207\u8cc7\u6599\u66f4\u65b0\n\n- \u7ba1\u4f4d\u78ba\u8a8d\u5f8c\uff0c\u61c9\u540c\u6b65\u56de\u5beb\u81f3 [BIM \u5730\u576a\u5761\u5ea6\u8207\u964d\u677f\u6df1\u5ea6\u53c3\u6578\u5b9a\u7fa9](/bim/floor-slope-parameters.md) \u4e2d\u7684 `Drain_Point_XY` \u8207 `Min_Floor_Slope_Origin`\uff0c\u907f\u514d\u5f8c\u7e8c\u78c1\u78da\u5206\u5272\u5716\u8207\u73fe\u5834\u812b\u7bc0\u3002\n\n[^thesis-case-field]: \u4f4f\u5b85\u6d74\u5ba4\u5730\u576a\u6ce5\u4f5c\u73fe\u5834\u6c7a\u7b56\u8a18\u9304\uff08\u8ad6\u6587\u67b6\u69cb\u793a\u7bc4\uff09", "decisions/insufficient-slab-drop": "# \u89f8\u767c\u60c5\u5883\n\n\u8001\u5c4b\u6216\u65e2\u6709\u5927\u6a13\u6d74\u5ba4\u6253\u9664\u81f3\u7d50\u69cb\u5c64\u5f8c\uff0c\u7d93\u5e38\u767c\u73fe\u73fe\u5834\u7d50\u69cb\u677f\u9762\u9ad8\u7a0b\u4e0d\u5e73\uff0c\u6216\u539f\u5efa\u5546\u4e26\u672a\u9810\u7559\u8db3\u5920\u964d\u677f\u6df1\u5ea6\uff08\u5e38\u898b\u50c5\u5269 4\uff5e6 cm\uff09\uff0c\u82e5\u7167\u539f\u5716\u9762\u65bd\u4f5c [\u6d74\u5ba4\u5730\u576a\u6d29\u6c34\u5761\u5ea6\u57fa\u6e96](/standards/slope-gradient.md) \u8207\u7d66\u6392\u6c34\u7ba1\u914d\u7f6e\uff0c\u6d74\u5ba4\u5b8c\u6210\u9762\u5c07\u9ad8\u65bc\u6216\u9f4a\u5e73\u5ba4\u5916\u8d70\u9053\u3002[^thesis-case-field]\n\n# \u6c7a\u7b56\u5224\u65b7\u6b65\u9a5f\n\n1. **\u5148\u8dd1\u6838\u51c6\u9ad8\u5dee\u9a57\u7b97**\uff1a\u4ee5\u73fe\u5834\u5be6\u6e2c\u6700\u5927\u6392\u6c34\u8ddd\u96e2\u4ee3\u5165 [\u6d74\u5ba4\u6d29\u6c34\u9ad8\u5dee\u8207\u964d\u677f\u9918\u88d5\u9a57\u7b97](/computations/drainage-height-drop.md)\uff0c\u78ba\u8a8d\u6700\u5c11\u9700\u8981\u7684\u5782\u76f4\u539a\u5ea6\uff08`min_required_cm`\uff09\u3002\n2. **\u5224\u65b7\u7f3a\u53e3\u5e45\u5ea6**\uff1a\n   - **\u7f3a\u53e3 \u2264 1.5 cm**\uff1a\u512a\u5148\u8abf\u6574\u70ba\u7dda\u6027\u6392\u6c34\u6216\u7e2e\u77ed\u55ae\u5411\u6d29\u6c34\u8def\u5f91\uff0c\u4e26\u4ee5\u8584\u5c64\u76ca\u81a0\u6ce5\u8cbc\u78da\u58d3\u7e2e\u5b8c\u6210\u9762\u539a\u5ea6\uff0c\u7dad\u6301\u5ba4\u5916\u4f4e\u65bc\u5ba4\u5167\u4e0d\u6ea2\u6c34\u3002\n   - **\u7f3a\u53e3 1.5 \uff5e 3.5 cm**\uff1a\u8a55\u4f30\u63d0\u9ad8\u5165\u53e3 [\u9580\u6abb\u6b62\u6c34\u58a9](/standards/threshold-waterstop.md) \u9ad8\u5ea6\uff0c\u6216\u8207\u696d\u4e3b\u5354\u5546\u8abf\u6574\u5ba4\u5916\u76f8\u9130\u5340\u57df\u5730\u576a\u9ad8\u7a0b\uff08\u9700\u540c\u6b65\u6aa2\u6838\u5927\u9580\u8207\u623f\u9580\u9580\u6247\u6de8\u9ad8\uff09\u3002\n   - **\u7f3a\u53e3 > 3.5 cm\uff08\u4e14\u542b\u7ba1\u7dda\u722c\u5761\u9700\u6c42\uff09**\uff1a\u6aa2\u6838\u662f\u5426\u6539\u63a1\u58c1\u6392\uff0f\u588a\u9ad8\u5c40\u90e8\u99ac\u6876\u5340\uff0c\u4e26\u555f\u52d5\u8a2d\u8a08\u8b8a\u66f4\u78ba\u8a8d\u55ae\uff0c\u5207\u5fcc\u76f2\u76ee\u524a\u8584\u7d50\u69cb\u4fdd\u8b77\u5c64\u6216\u6e1b\u7de9\u6fd5\u5340\u5761\u5ea6\u4f4e\u65bc 1/80\u3002\n\n# BIM \u627f\u8f09\u53ef\u884c\u6027\u8a55\u6790\n\n- **\u53ef\u7531 BIM \u627f\u8f09**\uff1a\u4f9d\u64da\u5be6\u6e2c\u9ede\u96f2\u6216\u96f7\u5c04\u9ad8\u7a0b\u66f4\u65b0\u5f8c\uff0c[BIM \u5730\u576a\u5761\u5ea6\u8207\u964d\u677f\u6df1\u5ea6\u53c3\u6578\u5b9a\u7fa9](/bim/floor-slope-parameters.md) \u53ef\u81ea\u52d5\u7b97\u5f97\u6de8\u6df1\u662f\u5426\u5c0f\u65bc\u9580\u6abb\u503c\u4e26\u4eae\u7d05\u71c8\u8b66\u793a\u3002\n- **\u9700\u7531 OKF \u8207\u4eba\u5de5\u88dc\u8db3**\uff1a\u4e0d\u540c\u66ff\u4ee3\u65b9\u6848\u5c0d\u696d\u4e3b\u7f8e\u89c0\u3001\u9810\u7b97\u3001\u5de5\u671f\u8207\u6a13\u4e0b\u7ba1\u7dda\u6b0a\u5c6c\u7684\u7d9c\u5408\u6b0a\u8861\uff0c\u5c6c\u65bc [\u96b1\u6027\u73fe\u5834\u77e5\u8b58\u8207 BIM \u627f\u8f09\u908a\u754c](/bim/tacit-knowledge-boundary.md) \u4e2d\u7121\u6cd5\u55ae\u9760 BIM \u53c3\u6578\u6c7a\u5b9a\u4e4b\u7bc4\u570d\u3002\n\n[^thesis-case-field]: \u4f4f\u5b85\u6d74\u5ba4\u5730\u576a\u6ce5\u4f5c\u73fe\u5834\u6c7a\u7b56\u8a18\u9304\uff08\u8ad6\u6587\u67b6\u69cb\u793a\u7bc4\uff0c\u5f85\u586b\u5165\u5be6\u8b49\u6848\u4f8b\u7de8\u865f\uff09", "decisions/large-format-tile-slope": "# \u89f8\u767c\u60c5\u5883\n\n\u5927\u5c3a\u5bf8\u5730\u78da\uff08\u5982 60\u00d760 cm\u300160\u00d7120 cm\uff09\u8996\u89ba\u5927\u5668\u4e14\u586b\u7e2b\u5c11\uff0c\u4f46\u5728\u6dcb\u6d74\u6fd5\u5340\u82e5\u642d\u914d\u50b3\u7d71\u9ede\u72c0\u843d\u6c34\u982d\uff0c\u4f9d [\u6d74\u5ba4\u5730\u576a\u6d29\u6c34\u5761\u5ea6\u57fa\u6e96](/standards/slope-gradient.md) \u9700\u56db\u9762\u5f80\u4e2d\u5fc3\u50be\u659c\uff0c\u5e73\u9762\u525b\u6027\u5927\u78da\u7121\u6cd5\u540c\u6642\u8cbc\u5408\u5169\u500b\u4e0d\u540c\u659c\u7387\u5e73\u9762\uff0c\u5f37\u884c\u6574\u7247\u92ea\u8cbc\u5fc5\u7136\u9020\u6210\u300c\u78da\u89d2\u9ad8\u4f4e\u5dee\uff08\u7d46\u8173\uff09\u300d\u6216\u300c\u5c40\u90e8\u53cd\u5761\u7a4d\u6c34\u300d\u3002[^thesis-case-field]\n\n# \u73fe\u5834\u6c7a\u7b56\u9078\u9805\n\n1. **\u512a\u5148\u63a8\u85a6\uff1a\u6539\u63a1\u300c\u9760\u7246\u7dda\u6027\u6392\u6c34\u6e9d\uff0b\u55ae\u5411\u5e73\u9762\u6d29\u6c34\u300d**\n   - \u6dcb\u6d74\u5340\u53ea\u9700\u55ae\u4e00\u5e73\u9762\u5411\u9760\u7246\u9577\u689d\u6392\u6c34\u6e9d\u50be\u659c\uff081/50\uff5e1/60\uff09\uff0c\u5927\u78da\u5b8c\u5168\u4e0d\u9700\u5c0d\u89d2\u5207\u7dda\uff0c\u5e73\u6574\u5ea6\u8207\u7f8e\u89c0\u6700\u4f73\u3002\n   - \u82e5\u539f\u6392\u6c34\u7ba1\u4e0d\u5728\u9760\u7246\u5074\uff0c\u9700\u4f75\u540c\u6aa2\u6838 [\u6392\u6c34\u843d\u6c34\u982d\u4f4d\u7f6e\u8207\u7d50\u69cb\u7a7f\u5b54\u504f\u79fb\u885d\u7a81\u6c7a\u7b56](/decisions/drain-pipe-offset-conflict.md)\u3002\n2. **\u66ff\u4ee3\u65b9\u6848 A\uff1a\u4fe1\u5c01\u5f0f\u5c0d\u89d2\u7dda\u5207\u5272\uff08Envelope Cut\uff09**\n   - \u6cbf\u843d\u6c34\u982d\u56db\u89d2\u62c9\u51fa 4 \u689d\u5c0d\u89d2\u7dda\u5207\u5272\u78c1\u78da\u5f62\u6210 4 \u500b\u50be\u659c\u4e09\u89d2\u5e73\u9762\uff1b\u9808\u4e8b\u5148\u51fa\u78c1\u78da\u5206\u5272\u5716\u7d66\u696d\u4e3b\u7c3d\u8a8d\uff0c\u907f\u514d\u696d\u4e3b\u5b8c\u5de5\u5f8c\u8cea\u7591\u300c\u70ba\u4ec0\u9ebc\u597d\u597d\u7684\u78da\u88ab\u5207\u659c\u7dda\u300d\u3002\n3. **\u66ff\u4ee3\u65b9\u6848 B\uff1a\u6fd5\u5340\u6539\u7528\u5c0f\u5c3a\u5bf8\u6b62\u6ed1\u78da\uff0830\u00d730 cm \u6216\u99ac\u8cfd\u514b\uff09**\n   - \u4e7e\u5340\u7dad\u6301\u5927\u78da\u3001\u6fd5\u5340\u6539\u5c0f\u78da\u4ee5\u9806\u61c9\u9ede\u72c0\u6d29\u6c34\u66f2\u9762\uff0c\u540c\u6642\u63d0\u5347\u9632\u6ed1\u4fc2\u6578\u3002\n\n# \u8207 BIM \u627f\u8f09\u7684\u95dc\u4fc2\n\n- \u5728 BIM \u4e2d\uff0c\u55ae\u5411\u659c\u677f\u53ef\u76f4\u63a5\u4ee5 `Slope Arrow` \u8868\u793a\uff08\u53c3\u898b [BIM \u5730\u576a\u5761\u5ea6\u8207\u964d\u677f\u6df1\u5ea6\u53c3\u6578\u5b9a\u7fa9](/bim/floor-slope-parameters.md)\uff09\uff1b\u4f46\u4fe1\u5c01\u5f0f\u5207\u5272\u6d89\u53ca\u591a\u6298\u7dda\u5b50\u5143\u7d20\uff08Modify Sub Elements\uff09\u8207\u73fe\u5834\u5e2b\u5085\u624b\u611f\u5fae\u8abf\uff0c\u5c6c [\u96b1\u6027\u73fe\u5834\u77e5\u8b58\u8207 BIM \u627f\u8f09\u908a\u754c](/bim/tacit-knowledge-boundary.md) \u4e4b\u5178\u578b\u6848\u4f8b\u3002\n\n[^thesis-case-field]: \u4f4f\u5b85\u6d74\u5ba4\u5730\u576a\u6ce5\u4f5c\u73fe\u5834\u6c7a\u7b56\u8a18\u9304\uff08\u8ad6\u6587\u67b6\u69cb\u793a\u7bc4\uff09", "decisions/wet-dry-curb-vs-barrier-free": "# \u89f8\u767c\u60c5\u5883\n\n\u9ad8\u9f61\u4f4f\u5b85\u6216\u73fe\u4ee3\u6975\u7c21\u98a8\u683c\u5e38\u8981\u6c42\u6d74\u5ba4\u5165\u53e3\u6216\u6dcb\u6d74\u5340\u300c\u53d6\u6d88\u51f8\u8d77\u9580\u6abb\u300d\u4ee5\u5229\u8f2a\u6905\u63a8\u5165\u8207\u9632\u7d46\u5012\uff1b\u4f46\u53d6\u6d88\u51f8\u8d77\u9580\u6abb\u5f8c\uff0c\u82e5\u672a\u914d\u5408\u6b63\u78ba\u6ce5\u4f5c\u69cb\u9020\uff0c\u6975\u6613\u767c\u751f\u6dcb\u6d74\u6ea2\u6c34\u81f3\u4e7e\u5340\u6216\u8d70\u9053\u6728\u5730\u677f\u53d7\u6f6e\u3002[^thesis-case-field]\n\n# \u73fe\u5834\u6c7a\u7b56\u5c0d\u7b56\n\n1. **\u7d50\u69cb\u5e95\u5c64\u4ecd\u9808\u4fdd\u7559\u300c\u96b1\u85cf\u5f0f\u65b7\u6c34\u7dda\u300d**\uff1a\u5373\u4f7f\u8868\u9762\u5e73\u63a5\u7121\u51f8\u8d77\u9580\u6abb\uff0c\u6253\u5e95\u5c64\u4e0b\u65b9\u4ecd\u9808\u4f9d [\u9580\u6abb\u6b62\u6c34\u58a9\u8207\u65b7\u6c34\u57fa\u6e96](/standards/threshold-waterstop.md) \u65bd\u4f5c\u96b1\u85cf\u5f0f\u6b62\u6c34\u689d\u8207\u9632\u6c34\u7ffb\u6298\uff0c\u5207\u65b7\u7802\u6f3f\u5c64\u6bdb\u7d30\u6ef2\u6c34\u3002\n2. **\u5165\u53e3\u589e\u8a2d\u6a6b\u5411\u622a\u6c34\u6e9d\uff08Trench Drain\uff09**\uff1a\u65bc\u6d74\u5ba4\u9580\u5167\u5074\u6216\u6dcb\u6d74\u5340\u908a\u754c\u8a2d\u7f6e 5\uff5e8 cm \u5bec\u4e0d\u93fd\u92fc\u622a\u6c34\u6e9d\uff0c\u6514\u622a\u6ea2\u6d41\u6c34\u5206\uff1b\u524d\u63d0\u9808\u901a\u904e [\u6d74\u5ba4\u6d29\u6c34\u9ad8\u5dee\u8207\u964d\u677f\u9918\u88d5\u9a57\u7b97](/computations/drainage-height-drop.md) \u78ba\u8a8d\u964d\u677f\u6df1\u5ea6\u8db3\u4ee5\u57cb\u8a2d\u69fd\u9ad4\u3002\n3. **\u4e7e\u5340\u52a0\u9577\u5fae\u5761\u5ea6\u7de9\u885d**\uff1a\u82e5\u7121\u622a\u6c34\u6e9d\u7a7a\u9593\uff0c\u5247\u4ee5\u7de9\u5761\uff081/80\uff5e1/100\uff09\u5f80\u6dcb\u6d74\u5074\u6536\u6c34\uff0c\u4e26\u5411\u696d\u4e3b\u660e\u78ba\u8aaa\u660e\u6dcb\u6d74\u6c34\u58d3\u8207\u6b62\u6c34\u81a0\u689d\u7dad\u8b77\u689d\u4ef6\u3002\n\n# \u95dc\u806f\u6587\u4ef6\n\n- \u82e5\u540c\u6642\u9047\u5230\u65e2\u6709\u5efa\u7bc9\u964d\u677f\u4e0d\u8db3\uff0c\u9700\u5148\u6aa2\u6838 [\u7d50\u69cb\u964d\u677f\u6df1\u5ea6\u4e0d\u8db3\u4e4b\u6253\u5e95\u8207\u9ad8\u5dee\u6c7a\u7b56](/decisions/insufficient-slab-drop.md)\u3002\n- \u95dc\u65bc\u6b64\u985e\u300c\u4f7f\u7528\u60c5\u5883 \u00d7 \u69cb\u9020\u59a5\u5354\u300d\u77e5\u8b58\u80fd\u5426\u5b8c\u5168\u5beb\u9032 BIM \u6a21\u578b\uff0c\u8a73\u898b [\u96b1\u6027\u73fe\u5834\u77e5\u8b58\u8207 BIM \u627f\u8f09\u908a\u754c](/bim/tacit-knowledge-boundary.md)\u3002\n\n[^thesis-case-field]: \u4f4f\u5b85\u6d74\u5ba4\u5730\u576a\u6ce5\u4f5c\u73fe\u5834\u6c7a\u7b56\u8a18\u9304\uff08\u8ad6\u6587\u67b6\u69cb\u793a\u7bc4\uff09", "references/run-slope-check": "# \u57f7\u884c\u6b65\u9a5f\n\n1. \u5148\u91cf\u6e2c\u73fe\u5834 4 \u500b\u6578\u503c\uff08\u7686\u4ee5\u516c\u5206 cm \u6216\u6bd4\u4f8b\u5206\u6bcd\u8868\u793a\uff09\uff1a\n   - `max_distance_cm`\uff1a\u6700\u9060\u9ede\u81f3\u843d\u6c34\u982d\u4e4b\u6c34\u5e73\u8ddd\u96e2\uff08\u4f8b\u5982 150 cm\uff09\n   - `slope_denominator`\uff1a\u6d29\u6c34\u5761\u5ea6\u5206\u6bcd\uff08\u4f9d [\u6d74\u5ba4\u5730\u576a\u6d29\u6c34\u5761\u5ea6\u57fa\u6e96](/standards/slope-gradient.md)\uff0c\u6fd5\u5340\u5efa\u8b70\u586b `50` \u6216 `60`\uff0c\u4e7e\u5340\u586b `100`\uff09\n   - `min_base_and_tile_cm`\uff1a\u6700\u4f4e\u9ede\u6240\u9700\u6253\u5e95\u4fdd\u8b77\u5c64\uff0b\u76ca\u81a0\u6ce5\uff0b\u78c1\u78da\u539a\u5ea6\uff08\u4e00\u822c\u7d04 `3.5`\uff5e`4.5` cm\uff09\n   - `available_drop_cm`\uff1a\u5be6\u6e2c\u65e2\u6709\u7d50\u69cb\u964d\u677f\u53ef\u7528\u6df1\u5ea6\uff08\u4f8b\u5982 `8.0` cm \u6216\u8001\u5c4b\u50c5 `5.0` cm\uff09\n2. \u57f7\u884c\u9a57\u7b97\u8173\u672c [`slope-attester.py`](/references/slope-attester.py) \u5c0d\u61c9 [\u6d74\u5ba4\u6d29\u6c34\u9ad8\u5dee\u8207\u964d\u677f\u9918\u88d5\u9a57\u7b97](/computations/drainage-height-drop.md) \u7522\u51fa JSON \u6536\u64da\uff08Receipt\uff09\u3002\n3. \u4f9d\u64da\u56de\u50b3\u7684 `verdict`\uff08`PASS` \u6216 `INSUFFICIENT_DROP`\uff09\u6c7a\u5b9a\u76f4\u63a5\u653e\u6a23\uff0c\u6216\u8f49\u5165 [\u7d50\u69cb\u964d\u677f\u6df1\u5ea6\u4e0d\u8db3\u4e4b\u6253\u5e95\u8207\u9ad8\u5dee\u6c7a\u7b56](/decisions/insufficient-slab-drop.md)\u3002\n\n# \u6307\u4ee4\u7bc4\u4f8b\n\n```bash\npython references/slope-attester.py --distance 150 --slope-denom 50 --base 4.0 --drop 8.0\n```", "standards/legacy-single-layer-cement": "# \u6dd8\u6c70\u8aaa\u660e\uff08OKF \u751f\u547d\u9031\u671f\u793a\u7bc4\uff09\n\n\u672c\u6587\u4ef6\u4fdd\u7559\u4f5c\u70ba\u6b77\u53f2\u820a\u6848\u6bd4\u5c0d\u8207\u8ad6\u6587\u8a2a\u8ac7\u5c0d\u7167\u4e4b\u7528\uff0c**\u65b0\u6848\u8207\u8001\u5c4b\u7ffb\u4fee\u7981\u6b62\u63a1\u7528**\u3002\n\n## \u70ba\u4ec0\u9ebc\u6dd8\u6c70\uff1f\n\n1. \u6c34\u6ce5\u7802\u6f3f\u5c6c\u65bc\u525b\u6027\u6750\u6599\uff0c\u5728\u5efa\u7bc9\u5fae\u9707\u6216\u6eab\u6fd5\u5ea6\u8b8a\u5316\u4e0b\uff0c\u7246\u5730\u4ea4\u754c\u8655\u8207\u7ba1\u908a\u6975\u6613\u7522\u751f\u9aee\u7d72\u88c2\u7e2b\u3002\n2. \u7f3a\u4e4f\u9023\u7e8c\u819c\u72c0\u5f48\u6027\u9632\u6c34\u5c64\u8207 48 \u5c0f\u6642\u8a66\u6c34\u9a57\u8b49\uff0c\u6ef2\u6c34\u98a8\u96aa\u6975\u9ad8\u4e14\u4e8b\u5f8c\u4fee\u7e55\u6210\u672c\u5927\u3002\n\n## \u73fe\u884c\u53d6\u4ee3\u898f\u7bc4\n\n\u8acb\u4e00\u5f8b\u6539\u7528\u73fe\u884c\u6709\u6548\u898f\u7bc4\uff1a[\u6d74\u5ba4\u9632\u6c34\u5c64\u5857\u5237\u9ad8\u5ea6\u8207\u8a66\u6c34\u9a57\u6536\u57fa\u6e96](/standards/waterproofing-height.md)\u3002", "standards/slope-gradient": "# \u6d29\u6c34\u5761\u5ea6\u6a19\u6e96\u503c\n\n\u5730\u576a\u6d29\u6c34\u5761\u5ea6\u6c7a\u5b9a\u6d74\u5ba4\u662f\u5426\u7a4d\u6c34\u767c\u9709\uff0c\u904e\u7de9\u6613\u7a4d\u6c34\u3001\u904e\u9661\u5247\u5f71\u97ff\u7ad9\u7acb\u8212\u9069\u5ea6\u8207\u9580\u7247\uff0f\u73bb\u7483\u9580\u6536\u5c3e\u3002[^qiyun-field-sop]\n\n| \u5340\u57df | \u5efa\u8b70\u6d29\u6c34\u5761\u5ea6 | \u63db\u7b97\u6bcf\u516c\u5c3a\u9ad8\u5dee | \u5099\u8a3b |\n| :--- | :--- | :--- | :--- |\n| \u6dcb\u6d74\u6fd5\u5340 | **1/50 \uff5e 1/60**\uff08\u7d04 1.67%\uff5e2.0%\uff09 | 1.67 \uff5e 2.0 cm / m | \u9700\u512a\u5148\u5411\u4e3b\u843d\u6c34\u982d\u6216\u7dda\u6027\u6392\u6c34\u69fd\u96c6\u4e2d |\n| \u4e7e\u5340\u5730\u576a | **1/100**\uff081.0%\uff09 | 1.0 cm / m | \u907f\u514d\u6d17\u81c9\u53f0\u4e0b\u65b9\u6216\u99ac\u6876\u5f8c\u65b9\u7a4d\u6c34 |\n| \u9580\u6abb\uff0f\u4e7e\u6fd5\u4ea4\u754c | \u6fd5\u5340\u5b8c\u6210\u9762\u4f4e\u65bc\u4e7e\u5340 **1.5 \uff5e 2.0 cm** | \u2014 | \u642d\u914d [\u9580\u6abb\u6b62\u6c34\u58a9](/standards/threshold-waterstop.md) \u6216\u7121\u969c\u7919\u6e9d\u69fd\u8655\u7406 |\n\n## \u5fc5\u9808\u57f7\u884c\u4e4b\u53ef\u9a57\u8b49\u8a08\u7b97\n\n\u73fe\u5834\u8a55\u4f30\u964d\u677f\u7a7a\u9593\u8207\u6700\u5927\u6392\u6c34\u8ddd\u96e2\u6240\u9700\u9ad8\u5dee\u6642\uff0cAI \u8207\u5de5\u52d9\u4eba\u54e1\u5fc5\u9808\u8abf\u7528\u6838\u51c6\u516c\u5f0f [\u6d74\u5ba4\u6d29\u6c34\u9ad8\u5dee\u8207\u964d\u677f\u9918\u88d5\u9a57\u7b97](/computations/drainage-height-drop.md)\uff0c\u4e0d\u53ef\u81ea\u884c\u5fc3\u7b97\u6216\u4efb\u610f\u6539\u52d5\u4fc2\u6578\u3002\n\n## \u5e38\u898b\u73fe\u5834\u885d\u7a81\u8207 BIM \u95dc\u806f\n\n- \u7576\u539f\u59cb\u6a13\u677f\u964d\u677f\u6df1\u5ea6\u4e0d\u8db3\u6642\uff0c\u8acb\u6aa2\u8996\u6c7a\u7b56 [\u7d50\u69cb\u964d\u677f\u6df1\u5ea6\u4e0d\u8db3\u4e4b\u6253\u5e95\u8207\u9ad8\u5dee\u6c7a\u7b56](/decisions/insufficient-slab-drop.md)\u3002\n- \u7576\u696d\u4e3b\u9078\u7528 60\u00d760 cm \u4ee5\u4e0a\u5927\u5c3a\u5bf8\u78c1\u78da\u6642\uff0c\u5761\u5ea6\u6298\u7dda\u8207\u6392\u6c34\u5f62\u5f0f\u8abf\u6574\u8a73\u898b [\u5927\u5c3a\u5bf8\u5730\u78da\u8207\u6d29\u6c34\u5761\u5ea6\u5207\u5272\u6c7a\u7b56](/decisions/large-format-tile-slope.md)\u3002\n- \u5c0d\u61c9\u81f3 BIM \u8edf\u9ad4\u4e4b\u5761\u5ea6\u8207\u9ad8\u7a0b\u53c3\u6578\u6b04\u4f4d\uff0c\u8acb\u53c3\u8003 [BIM \u5730\u576a\u5761\u5ea6\u8207\u964d\u677f\u6df1\u5ea6\u53c3\u6578\u5b9a\u7fa9](/bim/floor-slope-parameters.md)\u3002\n\n[^qiyun-field-sop]: \u6c23\u97fb\u5c45\u6240\u5de5\u52d9\u6a19\u6e96\u4f5c\u696d\u539f\u5247\uff08\u521d\u5be9\u793a\u7bc4\uff09", "standards/threshold-waterstop": "# \u6838\u5fc3\u539f\u5247\uff1a\u5148\u7acb\u6b62\u6c34\u58a9\u3001\u518d\u5857\u9632\u6c34\u5c64\n\n\u6d74\u5ba4\u5165\u53e3\u5916\u90e8\u6728\u5730\u677f\u9686\u8d77\u6216\u7246\u89d2\u58c1\u764c\uff0c\u6700\u5e38\u898b\u539f\u56e0\u662f\u6ce5\u4f5c\u6253\u5e95\u7802\u6f3f\u5c64\u900f\u904e\u6bdb\u7d30\u73fe\u8c61\u5c07\u6c34\u6c23\u5f9e\u9580\u6abb\u4e0b\u65b9\u6ef2\u51fa\u81f3\u4e7e\u5340\u6216\u8d70\u9053\u3002[^qiyun-field-sop]\n\n## \u65bd\u4f5c\u6aa2\u6838\u91cd\u9ede\n\n1. **\u6b62\u6c34\u58a9\u4f4d\u7f6e\u8207\u7d50\u5408**\uff1a\u65bc\u539f\u59cb\u7d50\u69cb\u5730\u576a\u6e05\u6f54\u5f8c\uff0c\u5728\u9580\u6abb\u4e0b\u65b9\u76f4\u63a5\u4ee5\u6c34\u6ce5\u7802\u6f3f\u6df7\u9632\u6c34\u5291\uff08\u6216 L \u578b\u4e0d\u93fd\u92fc\u6b62\u6c34\u689d\uff0f\u4eba\u9020\u77f3\u6b62\u6c34\u58a9\uff09\u7acb\u8d77\u65b7\u6c34\u7dda\uff0c\u5207\u65b7\u6253\u5e95\u5c64\u6bdb\u7d30\u901a\u8def\u3002\n2. **\u4e00\u9ad4\u9632\u6c34\u5305\u8986**\uff1a\u6b62\u6c34\u58a9\u5fc5\u9808\u5728 [\u6d74\u5ba4\u9632\u6c34\u5c64\u5857\u5237\u9ad8\u5ea6\u8207\u8a66\u6c34\u9a57\u6536\u57fa\u6e96](/standards/waterproofing-height.md) \u65bd\u4f5c\u4e4b\u524d\u5b8c\u6210\uff0c\u8b93\u5f48\u6027\u9632\u6c34\u5c64\u5b8c\u6574\u8986\u84cb\u6b62\u6c34\u58a9\u9802\u9762\u8207\u5169\u5074\uff0c\u4e0d\u53ef\u8cbc\u5b8c\u78da\u624d\u7528\u77fd\u5229\u5eb7\u88dc\u9ecf\u9580\u6abb\u3002\n3. **\u5b8c\u6210\u9762\u9ad8\u5dee\u63a7\u5236**\uff1a\u4e00\u822c\u4f4f\u5b85\u5efa\u8b70\u6d74\u5ba4\u4e7e\u5340\u5b8c\u6210\u9762\u4f4e\u65bc\u5ba4\u5916\u8d70\u9053 1\uff5e2 cm\uff1b\u82e5\u56e0\u696d\u4e3b\u9ad8\u9f61\u5316\u9700\u6c42\u63a1\u5e73\u63a5\u7121\u9580\u6abb\u8a2d\u8a08\uff0c\u9808\u8f49\u5165 [\u7121\u969c\u7919\u5e73\u63a5 vs \u6b62\u6c34\u6a94\u6c34\u6b0a\u8861\u6c7a\u7b56](/decisions/wet-dry-curb-vs-barrier-free.md)\u3002\n\n## \u95dc\u806f\u6c7a\u7b56\u8207 BIM \u908a\u754c\n\n- \u82e5\u539f\u7d50\u69cb\u964d\u677f\u6df1\u5ea6\u4e0d\u8db3\u5c0e\u81f4\u9580\u6abb\u904e\u9ad8\u6216\u7121\u6cd5\u505a\u8db3\u6b62\u6c34\u58a9\u9ad8\u5ea6\uff0c\u53c3\u898b [\u7d50\u69cb\u964d\u677f\u6df1\u5ea6\u4e0d\u8db3\u4e4b\u6253\u5e95\u8207\u9ad8\u5dee\u6c7a\u7b56](/decisions/insufficient-slab-drop.md)\u3002\n- \u6b62\u6c34\u58a9\u8207\u9632\u6c34\u5305\u8986\u4e4b\u5de5\u5e8f\u5148\u5f8c\uff08Sequence\uff09\uff0c\u5728\u975c\u614b BIM \u5e7e\u4f55\u4e2d\u4e0d\u6613\u76f4\u63a5\u6aa2\u6838\uff0c\u8a73\u898b [\u9632\u6c34\u5c64\u8207\u9a57\u6536\u5c6c\u6027\u4e4b BIM \u627f\u8f09\u908a\u754c](/bim/waterproof-layer-encoding.md)\u3002\n\n[^qiyun-field-sop]: \u6c23\u97fb\u5c45\u6240\u5de5\u52d9\u6a19\u6e96\u4f5c\u696d\u539f\u5247\uff08\u521d\u5be9\u793a\u7bc4\uff09", "standards/waterproofing-height": "# \u898f\u7bc4\u6458\u8981\n\n\u6d74\u5ba4\u5730\u576a\u8207\u7246\u9762\u9632\u6c34\u70ba\u9632\u6b62\u6a13\u4e0b\u6f0f\u6c34\u8207\u9580\u6846\u58c1\u764c\u4e4b\u7b2c\u4e00\u9053\u9632\u7dda\uff0c\u6240\u6709\u4f4f\u5b85\u6d74\u5ba4\u7ffb\u4fee\u7686\u61c9\u9075\u5faa\u672c\u57fa\u6e96\uff08\u5df2\u5168\u9762\u53d6\u4ee3\u820a\u5f0f [\u50b3\u7d71\u55ae\u5c64\u6c34\u6ce5\u7802\u6f3f\u9632\u6c34\u505a\u6cd5](/standards/legacy-single-layer-cement.md)\uff09\u3002[^qiyun-field-sop]\n\n## \u95dc\u9375\u63a7\u5236\u6307\u6a19\n\n| \u9805\u76ee | \u57fa\u6e96\u8981\u6c42 | \u9a57\u6536\u7d00\u9304\u65b9\u5f0f |\n| :--- | :--- | :--- |\n| \u6dcb\u6d74\u6fd5\u5340\u7246\u9762\u9632\u6c34\u9ad8\u5ea6 | \u81f3\u5c11\u65bd\u4f5c\u81f3\u5b8c\u6210\u9762\u4ee5\u4e0a **180 cm**\uff08\u5efa\u8b70\u81f3\u9802\u6216 200 cm\uff09 | \u6372\u5c3a\u5165\u93e1\u62cd\u7167\u7559\u5b58 |\n| \u4e7e\u5340\u7246\u9762\u9632\u6c34\u9ad8\u5ea6 | \u81f3\u5c11\u65bd\u4f5c\u81f3\u5b8c\u6210\u9762\u4ee5\u4e0a **120 cm**\uff08\u6d17\u624b\u53f0\u8207\u99ac\u6876\u5468\u908a\uff09 | \u6372\u5c3a\u5165\u93e1\u62cd\u7167\u7559\u5b58 |\n| \u7ba1\u908a\u8207\u7246\u5730\u9670\u89d2\u88dc\u5f37 | \u7ba1\u5468\u5f48\u6027\u586b\u7e2b\uff0b\u7246\u5730\u4ea4\u63a5\u8655\u8cbc\u6297\u88c2\u7db2\uff0f\u4e0d\u7e54\u5e03\u88dc\u5f37 | \u5857\u5237\u524d\u4e2d\u5f8c\u5206\u5c64\u62cd\u7167 |\n| \u65bd\u4f5c\u5c64\u6578\u8207\u990a\u8b77 | \u5f48\u6027\u6c34\u6ce5\uff08\u6216\u805a\u8132\uff0f\u6a39\u8102\u9632\u6c34\u6750\uff09\u81f3\u5c11\u4ea4\u53c9\u5857\u5237 2\uff5e3 \u9053 | \u6bcf\u9053\u4e7e\u71e5\u6642\u9593\u78ba\u8a8d |\n| \u84c4\u6c34\u8a66\u6c34\u8a66\u9a57 | \u5c01\u5835\u6392\u6c34\u5b54\u84c4\u6c34\u6df1\u5ea6 3\uff5e5 cm\uff0c\u6301\u7e8c **48 \u5c0f\u6642** \u89c0\u5bdf\u6c34\u4f4d\u8207\u6a13\u4e0b\u5929\u82b1 | \u8a18\u865f\u7b46\u6a19\u8a3b\u6c34\u4f4d\u62cd\u7167 |\n\n## \u95dc\u806f\u57fa\u6e96\u8207 BIM \u5c0d\u61c9\n\n- \u9632\u6c34\u5857\u5237\u524d\u5fc5\u9808\u5148\u5b8c\u6210 [\u9580\u6abb\u6b62\u6c34\u58a9\u8207\u65b7\u6c34\u57fa\u6e96](/standards/threshold-waterstop.md)\uff0c\u78ba\u4fdd\u6b62\u6c34\u58a9\u8207\u7d50\u69cb\u5730\u576a\u4e00\u9ad4\u5305\u8986\u9632\u6c34\u5c64\u3002[^building-waterproof-guide]\n- \u9632\u6c34\u5c64\u9ad8\u5ea6\u8207\u8a66\u6c34\u7d00\u9304\u5728 BIM \u6a21\u578b\u4e2d\u7684\u8868\u9054\u9650\u5236\uff0c\u8a73\u898b [\u9632\u6c34\u5c64\u8207\u9a57\u6536\u5c6c\u6027\u4e4b BIM \u627f\u8f09\u908a\u754c](/bim/waterproof-layer-encoding.md)\u3002\n- \u8a66\u6c34\u5b8c\u6210\u4e14\u7121\u6ef2\u6f0f\u5f8c\uff0c\u65b9\u53ef\u9032\u884c [\u6d74\u5ba4\u5730\u576a\u6d29\u6c34\u5761\u5ea6\u57fa\u6e96](/standards/slope-gradient.md) \u4e4b\u5f8c\u7e8c\u6ce5\u4f5c\u4fdd\u8b77\u5c64\u8207\u8cbc\u78da\u5de5\u5e8f\u3002\n\n[^qiyun-field-sop]: \u6c23\u97fb\u5c45\u6240\u5de5\u52d9\u6a19\u6e96\u4f5c\u696d\u539f\u5247\uff08\u521d\u5be9\u793a\u7bc4\uff0c\u5f85\u88dc\u6b63\u5f0f\u8ad6\u6587\u8a2a\u8ac7\u7de8\u865f\uff09\n[^building-waterproof-guide]: \u4f4f\u5b85\u6fd5\u5340\u9632\u6c34\u65bd\u5de5\u6307\u5f15\uff08\u5f85\u88dc\u6b63\u5f0f\u898f\u7bc4\u689d\u865f\u8207\u6587\u737b\u5f15\u7528\uff09"}, "types": ["Attested Computation", "BIM Feasibility", "BIM Parameter", "Decision Event", "Skill", "Standard"], "palette": {"BigQuery Dataset": "#8b5cf6", "BigQuery Table": "#3b82f6", "Reference": "#10b981", "Standard": "#2563eb", "Decision Event": "#d97706", "BIM Parameter": "#059669", "BIM Feasibility": "#7c3aed", "Attested Computation": "#dc2626", "Skill": "#0891b2"}};
+</script>
+<script>
+// Copyright 2026 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+(function () {
+  const bundle = window.BUNDLE;
+  const bundleName = window.BUNDLE_NAME;
+  document.title = `${bundleName} — OKF Viewer`;
+  document.getElementById("bundle-name").textContent = bundleName;
+
+  // Populate type filter
+  const typeSelect = document.getElementById("filter-type");
+  for (const t of bundle.types) {
+    const opt = document.createElement("option");
+    opt.value = t;
+    opt.textContent = t;
+    typeSelect.appendChild(opt);
+  }
+
+  // Build reverse-link index for backlinks
+  const backlinks = {};
+  for (const edge of bundle.edges) {
+    const { source, target } = edge.data;
+    (backlinks[target] ||= []).push(source);
+  }
+
+  // Look up node label/type by id
+  const nodeIndex = {};
+  for (const n of bundle.nodes) nodeIndex[n.data.id] = n.data;
+
+  const cy = cytoscape({
+    container: document.getElementById("graph"),
+    elements: [...bundle.nodes, ...bundle.edges],
+    style: [
+      {
+        selector: "node",
+        style: {
+          "background-color": "data(color)",
+          "label": "data(label)",
+          "color": "#0f172a",
+          "font-size": 11,
+          "text-valign": "bottom",
+          "text-margin-y": 4,
+          "text-wrap": "wrap",
+          "text-max-width": 120,
+          "width": "data(size)",
+          "height": "data(size)",
+          "border-width": 1,
+          "border-color": "#0f172a",
+        },
+      },
+      {
+        selector: "node[?stale]",
+        style: {
+          "border-width": 2,
+          "border-color": "#b91c1c",
+          "border-style": "dashed",
+        },
+      },
+      {
+        selector: 'node[status = "deprecated"]',
+        style: {
+          "opacity": 0.55,
+        },
+      },
+      {
+        selector: "node:selected",
+        style: {
+          "border-width": 3,
+          "border-color": "#f59e0b",
+        },
+      },
+      {
+        selector: "edge",
+        style: {
+          "width": 1.5,
+          "line-color": "#cbd5e1",
+          "target-arrow-color": "#cbd5e1",
+          "target-arrow-shape": "triangle",
+          "curve-style": "bezier",
+          "arrow-scale": 0.9,
+        },
+      },
+      {
+        selector: "edge:selected",
+        style: {
+          "line-color": "#f59e0b",
+          "target-arrow-color": "#f59e0b",
+          "width": 2.5,
+        },
+      },
+      {
+        selector: ".dim",
+        style: { "opacity": 0.15 },
+      },
+    ],
+    layout: { name: "cose", animate: false, padding: 30 },
+    wheelSensitivity: 0.2,
+  });
+
+  cy.on("tap", "node", (evt) => showDetail(evt.target.id()));
+  cy.on("tap", (evt) => {
+    if (evt.target === cy) clearSelection();
+  });
+
+  document.getElementById("layout").addEventListener("change", (e) => {
+    cy.layout({ name: e.target.value, animate: false, padding: 30 }).run();
+  });
+
+  document.getElementById("reset").addEventListener("click", () => {
+    cy.fit(null, 30);
+    clearSelection();
+  });
+
+  document.getElementById("search").addEventListener("input", (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    if (!q) {
+      cy.elements().removeClass("dim");
+      return;
+    }
+    cy.nodes().forEach((n) => {
+      const d = n.data();
+      const hay =
+        (d.label || "").toLowerCase() + " " +
+        d.id.toLowerCase() + " " +
+        (d.tags || []).join(" ").toLowerCase();
+      n.toggleClass("dim", !hay.includes(q));
+    });
+    cy.edges().forEach((edge) => {
+      const src = edge.source();
+      const tgt = edge.target();
+      edge.toggleClass("dim", src.hasClass("dim") || tgt.hasClass("dim"));
+    });
+  });
+
+  document.getElementById("filter-type").addEventListener("change", (e) => {
+    const t = e.target.value;
+    if (!t) {
+      cy.elements().removeClass("dim");
+      return;
+    }
+    cy.nodes().forEach((n) => {
+      n.toggleClass("dim", n.data("type") !== t);
+    });
+    cy.edges().forEach((edge) => {
+      edge.toggleClass("dim", edge.source().hasClass("dim") || edge.target().hasClass("dim"));
+    });
+  });
+
+  function clearSelection() {
+    cy.elements().unselect();
+    document.getElementById("detail-empty").hidden = false;
+    document.getElementById("detail-content").hidden = true;
+  }
+
+  function showDetail(conceptId) {
+    const data = nodeIndex[conceptId];
+    if (!data) return;
+    cy.elements().unselect();
+    const node = cy.getElementById(conceptId);
+    if (node) node.select();
+
+    document.getElementById("detail-empty").hidden = true;
+    const content = document.getElementById("detail-content");
+    content.hidden = false;
+
+    const chip = document.getElementById("detail-type");
+    chip.textContent = data.type;
+    chip.style.background = data.color;
+
+    document.getElementById("detail-title").textContent = data.label;
+    document.getElementById("detail-id").textContent = conceptId;
+    document.getElementById("detail-description").textContent = data.description || "—";
+
+    const resourceEl = document.getElementById("detail-resource");
+    resourceEl.innerHTML = "";
+    if (data.resource) {
+      const a = document.createElement("a");
+      a.href = data.resource;
+      a.textContent = data.resource;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.className = "external";
+      resourceEl.appendChild(a);
+    } else {
+      resourceEl.textContent = "—";
+    }
+
+    const tagsEl = document.getElementById("detail-tags");
+    tagsEl.innerHTML = "";
+    if (data.tags && data.tags.length) {
+      for (const t of data.tags) {
+        const span = document.createElement("span");
+        span.className = "tag";
+        span.textContent = t;
+        tagsEl.appendChild(span);
+      }
+    } else {
+      tagsEl.textContent = "—";
+    }
+
+    // OKF signal badges: status, trust tier, staleness.
+    const badgesEl = document.getElementById("detail-badges");
+    badgesEl.innerHTML = "";
+    const status = data.status || "stable";
+    badgesEl.appendChild(makeBadge(status, "status-" + status));
+    const tier = data.trust_tier || "unverified";
+    badgesEl.appendChild(makeBadge(tier.replace(/-/g, " "), "trust-" + tier));
+    if (data.stale) {
+      const label = data.stale_after ? `stale (since ${data.stale_after})` : "stale";
+      badgesEl.appendChild(makeBadge(label, "stale"));
+    } else if (data.stale_after) {
+      badgesEl.appendChild(makeBadge(`stale after ${data.stale_after}`, "fresh"));
+    }
+
+    document.getElementById("detail-generated").textContent = formatActorEvent(data.generated);
+
+    const verifiedEl = document.getElementById("detail-verified");
+    const verified = data.verified || [];
+    if (verified.length) {
+      verifiedEl.textContent = verified.map(formatActorEvent).join("; ");
+    } else {
+      verifiedEl.textContent = "—";
+    }
+
+    const sourcesEl = document.getElementById("detail-sources");
+    sourcesEl.innerHTML = "";
+    const sources = data.sources || [];
+    if (sources.length) {
+      const ul = document.createElement("ul");
+      ul.className = "sources-list";
+      for (const s of sources) {
+        const li = document.createElement("li");
+        const label = s.title || s.resource || s.id || "source";
+        if (s.resource && /^https?:\/\//.test(s.resource)) {
+          const a = document.createElement("a");
+          a.href = s.resource;
+          a.textContent = label;
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.className = "external";
+          li.appendChild(a);
+        } else {
+          li.textContent = s.resource ? `${label} (${s.resource})` : label;
+        }
+        ul.appendChild(li);
+      }
+      sourcesEl.appendChild(ul);
+    } else {
+      sourcesEl.textContent = "—";
+    }
+
+    const body = bundle.bodies[conceptId] || "";
+    const html = marked.parse(body, { breaks: false, gfm: true });
+    const bodyEl = document.getElementById("detail-body");
+    bodyEl.innerHTML = html;
+    rewriteInternalLinks(bodyEl, conceptId);
+
+    const bl = backlinks[conceptId] || [];
+    const blSection = document.getElementById("detail-backlinks");
+    const blList = document.getElementById("backlinks-list");
+    blList.innerHTML = "";
+    if (bl.length) {
+      blSection.hidden = false;
+      for (const src of bl) {
+        const li = document.createElement("li");
+        const a = document.createElement("a");
+        a.textContent = nodeIndex[src]?.label || src;
+        a.dataset.target = src;
+        a.addEventListener("click", () => showDetail(src));
+        li.appendChild(a);
+        const muted = document.createElement("span");
+        muted.className = "muted";
+        muted.textContent = ` (${src})`;
+        li.appendChild(muted);
+        blList.appendChild(li);
+      }
+    } else {
+      blSection.hidden = true;
+    }
+
+    cy.animate({ center: { eles: node }, zoom: Math.max(cy.zoom(), 1.0) }, { duration: 200 });
+  }
+
+  function makeBadge(text, cls) {
+    const span = document.createElement("span");
+    span.className = "badge " + cls;
+    span.textContent = text;
+    return span;
+  }
+
+  function formatActorEvent(event) {
+    if (!event || !event.by) return "—";
+    return event.at ? `${event.by} · ${event.at}` : String(event.by);
+  }
+
+  // Resolve a link target to a concept id (OKF v0.3 §6): a leading "/" is the
+  // bundle root; any other target is relative to the linking concept.
+  function resolveTarget(href, fromId) {
+    let path = href.split("#")[0];
+    if (!path.endsWith(".md") || /^[a-z][a-z0-9+.-]*:/i.test(path)) return null;
+    try {
+      path = decodeURIComponent(path);
+    } catch (e) {
+      return null;
+    }
+    const parts = path.startsWith("/") ? [] : fromId.split("/").slice(0, -1);
+    for (const seg of path.split("/")) {
+      if (seg === "" || seg === ".") continue;
+      if (seg === "..") {
+        if (!parts.length) return null;
+        parts.pop();
+      } else {
+        parts.push(seg);
+      }
+    }
+    return parts.join("/").slice(0, -3);
+  }
+
+  function rewriteInternalLinks(root, fromId) {
+    root.querySelectorAll("a[href]").forEach((a) => {
+      const href = a.getAttribute("href");
+      if (!href) return;
+      const target = resolveTarget(href, fromId);
+      if (target && nodeIndex[target]) {
+        a.className = "internal";
+        a.setAttribute("href", "javascript:void(0)");
+        a.addEventListener("click", (e) => {
+          e.preventDefault();
+          showDetail(target);
+        });
+        return;
+      }
+      a.className = "external";
+      a.setAttribute("target", "_blank");
+      a.setAttribute("rel", "noopener");
+    });
+  }
+
+  // Auto-show the first node (a dataset if available, else first concept)
+  const initial =
+    bundle.nodes.find((n) => n.data.type === "BigQuery Dataset") ||
+    bundle.nodes[0];
+  if (initial) showDetail(initial.data.id);
+})();
+
+</script>
+</body>
+</html>
